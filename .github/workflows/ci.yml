@@ -7,6 +7,23 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: vyro
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: vyro
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U vyro -d vyro"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -17,5 +34,9 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+        env:
+          RUN_SERVICE_INTEGRATION: '1'
+          DATABASE_URL: postgresql://vyro:test-only@localhost:5432/vyro
+          REDIS_URL: redis://localhost:6379
       - run: npm run build
       - run: npm audit --audit-level=high
