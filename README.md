@@ -1,11 +1,11 @@
 # VYRO
 
-Devnet-first Solana trading ecosystem. This repository currently contains an **early foundation**, not a functional DEX. Wallet connection, authentication, live market data, swaps, automation, portfolio, smart contracts and all Mainnet functionality are not implemented. Do not use real funds.
+Devnet-first Solana trading ecosystem. This repository currently contains an **early foundation**, not a functional DEX. Read-only Devnet wallet connection and SOL balance lookup are implemented. Authentication, live market data, swaps, automation, portfolio accounting, smart contracts and all Mainnet functionality are not implemented. Do not use real funds.
 
 ## Architecture
 
-- `apps/web`: Next.js App Router/TypeScript overview; no sample market data or simulated trades. `/api/*` is reserved for a server-side proxy to the API.
-- `apps/api`: Fastify/TypeScript service with Devnet-only configuration, health and feature-status endpoints, rate limiting, security headers and structured errors. `/health` indicates process availability only, not RPC or database health.
+- `apps/web`: Next.js App Router/TypeScript overview with Wallet Standard read-only connection; no sample market data or simulated trades. `/api/*` is reserved for a server-side proxy to the API.
+- `apps/api`: Fastify/TypeScript service with Devnet-only configuration, health and feature-status endpoints, read-only finalized SOL balance lookup, rate limiting, security headers and structured errors. `/health` indicates process availability only, not RPC or database health.
 - npm workspaces, CI and API injection tests. Blockchain is intended to be the source of truth; no financial state is stored yet.
 
 ## Local development
@@ -17,14 +17,14 @@ npm run dev:api
 npm run dev
 ```
 
-Open http://localhost:3000. API defaults to port 4000, binding to `0.0.0.0`; set `HOST` and `PORT` to change it. `SOLANA_CLUSTER` defaults to `devnet`; any other value prevents API startup. Set `API_INTERNAL_URL` for the Next server if the API is not at `http://127.0.0.1:4000`. This is a server-side address, never a browser endpoint. The UI currently displays planned feature status statically; it does not report API or provider health.
+Open http://localhost:3000. API defaults to port 4000, binding to `0.0.0.0`; set `HOST` and `PORT` to change it. `SOLANA_CLUSTER` defaults to `devnet`; any other value prevents API startup. Set `API_INTERNAL_URL` for the Next server if the API is not at `http://127.0.0.1:4000`. This is a server-side address, never a browser endpoint. The UI currently displays planned feature status statically; it does not report API or provider health. Wallet connection is not authentication. Balance reads require the API to be running and able to reach the public Solana Devnet RPC; the API verifies its genesis hash and returns finalized lamports and slot as exact decimal strings. The Vercel web-only deployment does not include the API, so balance reads are unavailable there until a separately hosted API is configured via `API_INTERNAL_URL`. Wallet addresses are sent to the API and RPC provider, and may appear in server access logs. Public RPC availability and rate limits are not guaranteed.
 
-Run `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, and `npm audit`. Tests currently cover configuration, endpoint responses and errors, not end-to-end trading or security.
+Run `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, and `npm audit`. Tests cover configuration and mocked API balance success and failure cases, not real RPC connectivity, wallet extensions, end-to-end trading or security.
 
 ## Roadmap and boundaries
 
 1. Complete infrastructure: PostgreSQL/Prisma migrations, Redis/BullMQ, local deployment and integration tests, structured monitoring and environment validation. These are not yet configured.
-2. Add wallet-standard connection and replay-protected signed-message authentication, then Devnet RPC connectivity and verified balance reads.
+2. Add replay-protected signed-message authentication and end-to-end wallet tests; expand read-only Devnet RPC connectivity beyond SOL balances.
 3. Introduce replaceable market-data adapters and ingestion, with documented credentials and provenance. No static token list will be used as production data.
 4. Integrate supported Devnet swap routes only after confirming provider cluster support; track signatures through confirmation and reconciliation. Do not claim external liquidity is VYRO-owned.
 5. Build subsequent portfolio, orders, automation, launchpad, AMM, staking and administration phases with independent tests and explicit authorization limits. Native contracts require independent security review before any Mainnet deployment.
