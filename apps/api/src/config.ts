@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { validateReleaseControls } from './release/controls.js';
 
 const serviceUrl = (protocols: string[]) => z.string().refine(value => {
   try { const url = new URL(value); return protocols.includes(url.protocol) && Boolean(url.hostname); } catch { return false; }
@@ -14,5 +15,6 @@ const schema = z.object({
 
 // Fail closed: mainnet is not a supported configuration in this release.
 export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
+  validateReleaseControls(env);
   return schema.parse(env);
 }

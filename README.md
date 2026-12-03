@@ -32,3 +32,7 @@ Run `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, and `npm a
 5. Build subsequent portfolio, orders, automation, launchpad, AMM, staking and administration phases with independent tests and explicit authorization limits. Native contracts require independent security review before any Mainnet deployment.
 
 Provider keys, database/Redis credentials, RPC configuration, deploy targets and wallet authorization are not supplied. They must be configured and validated when their respective integrations are implemented. No Jupiter, Helius, Birdeye, Cloudinary, Solana program, database persistence, queue, or API deployment integration is claimed in this foundation. Mainnet requires explicit future release gates and is currently rejected by the API.
+
+## Mainnet migration
+
+Mainnet is the production target, but remains disabled and unverified. The API rejects attempts to enable any of the seven Mainnet feature flags until those features are implemented and reviewed. See [the migration report](docs/mainnet-migration.md) for architecture gaps, credential boundaries and release gates. These flags are denial-only safeguards, not a trading implementation.
