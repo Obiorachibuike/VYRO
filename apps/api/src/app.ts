@@ -3,13 +3,21 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import { randomUUID } from 'node:crypto';
 import { loadConfig } from './config.js';
+import { createReadinessProbe, type ReadinessProbe } from './monitoring/readiness.js';
 import { readDevnetBalance, validateAddress, type BalanceReader } from './wallet/balance.js';
 
-export async function createApp(env: NodeJS.ProcessEnv = process.env, balanceReader: BalanceReader = readDevnetBalance) {
+export async function createApp(env: NodeJS.ProcessEnv = process.env, balanceReader: BalanceReader = readDevnetBalance, probe?: ReadinessProbe) {
   const config = loadConfig(env);
   const app = Fastify({ logger: true, genReqId: () => randomUUID() });
   await app.register(helmet);
   await app.register(rateLimit, { max: 100, timeWindow: '1 minute' });
+  const readiness = probe ?? createReadinessProbe(config.DATABASE_URL, config.REDIS_URL);
+  app.addHook('onClose', async () => { await readiness.close(); });
+  app.get('/ready', async (_request, reply) => {
+    const dependencies = await readiness.check();
+    const ready = Object.values(dependencies).every(state => state === 'ok');
+    return reply.code(ready ? 200 : 503).send({ status: ready ? 'ready' : 'not_ready', cluster: config.SOLANA_CLUSTER, dependencies });
+  });
   app.get('/health', async () => ({ status: 'ok', service: 'vyro-api', cluster: config.SOLANA_CLUSTER }));
   app.get('/v1/status', async () => ({
     cluster: config.SOLANA_CLUSTER,
