@@ -14,7 +14,8 @@ describe('Mainnet release gates', () => {
       }
     });
   }
-  it('still rejects a mainnet cluster even when every flag is disabled', () => {
-    expect(() => loadConfig({ SOLANA_CLUSTER: 'mainnet-beta' })).toThrow();
+  it('permits only read-only Mainnet with an explicit RPC', () => {
+    expect(loadConfig({ SOLANA_CLUSTER: 'mainnet-beta', SOLANA_RPC_URL: 'https://rpc.example.test' }).SOLANA_CLUSTER).toBe('mainnet-beta');
+    expect(() => loadConfig({ SOLANA_CLUSTER: 'mainnet-beta' })).toThrow('SOLANA_RPC_URL');
   });
 });

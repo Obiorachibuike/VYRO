@@ -4,10 +4,11 @@ import rateLimit from '@fastify/rate-limit';
 import { randomUUID } from 'node:crypto';
 import { loadConfig } from './config.js';
 import { createReadinessProbe, type ReadinessProbe } from './monitoring/readiness.js';
-import { readDevnetBalance, validateAddress, type BalanceReader } from './wallet/balance.js';
+import { createBalanceReader, validateAddress, type BalanceReader } from './wallet/balance.js';
 
-export async function createApp(env: NodeJS.ProcessEnv = process.env, balanceReader: BalanceReader = readDevnetBalance, probe?: ReadinessProbe) {
+export async function createApp(env: NodeJS.ProcessEnv = process.env, balanceReader?: BalanceReader, probe?: ReadinessProbe) {
   const config = loadConfig(env);
+  const readBalance = balanceReader ?? createBalanceReader(config.SOLANA_CLUSTER, config.SOLANA_RPC_URL);
   const app = Fastify({ logger: true, genReqId: () => randomUUID() });
   await app.register(helmet);
   await app.register(rateLimit, { max: 100, timeWindow: '1 minute' });
@@ -31,11 +32,12 @@ export async function createApp(env: NodeJS.ProcessEnv = process.env, balanceRea
       return fail(400, 'WALLET_ADDRESS_INVALID', 'The wallet address is invalid.', 'Enter a valid Solana public address.');
     }
     try {
-      const balance = await balanceReader(request.params.address);
-      return { address: request.params.address, cluster: 'devnet', commitment: 'finalized', ...balance };
+      const balance = await readBalance(request.params.address);
+      return { address: request.params.address, cluster: config.SOLANA_CLUSTER, commitment: 'finalized', ...balance };
     } catch (error) {
-      request.log.error({ err: error, referenceId: request.id }, 'Devnet balance lookup failed');
-      return fail(503, 'RPC_CONNECTION_FAILED', 'The Devnet balance could not be retrieved.', 'Retry later; check the Devnet RPC service if the issue persists.');
+      // RPC exceptions may contain provider URLs and API keys: do not log them.
+      request.log.error({ referenceId: request.id, errorType: error instanceof Error ? error.name : 'UnknownError' }, 'RPC balance lookup failed');
+      return fail(503, config.SOLANA_CLUSTER === 'mainnet-beta' ? 'MAINNET_RPC_UNAVAILABLE' : 'RPC_CONNECTION_FAILED', 'The balance could not be retrieved from the configured network.', 'Retry later; check the RPC service and network configuration.');
     }
   });
   app.setNotFoundHandler((request, reply) => reply.code(404).send({ error: { code: 'ROUTE_NOT_FOUND', message: 'This endpoint does not exist.', operation: request.method + ' ' + request.routeOptions.url, timestamp: new Date().toISOString(), referenceId: request.id, recovery: 'Check the endpoint and try again.' } }));

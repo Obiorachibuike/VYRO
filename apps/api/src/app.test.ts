@@ -3,7 +3,8 @@ import { createApp } from './app.js';
 import { loadConfig } from './config.js';
 
 describe('devnet foundation', () => {
-  it('rejects mainnet configuration', () => expect(() => loadConfig({ SOLANA_CLUSTER: 'mainnet-beta' })).toThrow());
+  it('requires an explicit RPC for mainnet', () => expect(() => loadConfig({ SOLANA_CLUSTER: 'mainnet-beta' })).toThrow('SOLANA_RPC_URL'));
+  it('requires explicit production network selection', () => expect(() => loadConfig({ NODE_ENV: 'production' })).toThrow('SOLANA_CLUSTER'));
   it('serves honest status and structured errors', async () => {
     const app = await createApp({});
     const health = await app.inject({ method: 'GET', url: '/health' });
