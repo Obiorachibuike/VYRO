@@ -5,7 +5,7 @@ Solana trading ecosystem under development. This repository currently contains a
 ## Architecture
 
 - `apps/web`: Next.js App Router/TypeScript overview with Wallet Standard read-only connection; no sample market data or simulated trades. `/api/*` is reserved for a server-side proxy to the API.
-- `apps/api`: Fastify/TypeScript service with explicit cluster configuration, health and feature-status endpoints, read-only finalized SOL balance lookup, rate limiting, security headers and structured errors. `/health` indicates process availability only. `/ready` checks PostgreSQL and Redis connectivity and reports 503 when either is unconfigured or unreachable; it does not check RPC, migrations, or trading readiness.
+- `apps/api`: Fastify/TypeScript service with explicit cluster configuration, health and feature-status endpoints, read-only finalized SOL balance lookup and transaction signature status lookup, rate limiting, security headers and structured errors. `/health` indicates process availability only. `/ready` checks PostgreSQL and Redis connectivity and reports 503 when either is unconfigured or unreachable; it does not check RPC, migrations, or trading readiness.
 - npm workspaces, CI, API injection tests and local Docker Compose for PostgreSQL and Redis. The API currently uses `pg` and `ioredis` only to check service readiness, not to persist application data. Blockchain is intended to be the source of truth; no financial state is stored yet.
 
 ## Local development
@@ -36,3 +36,5 @@ Provider keys, database/Redis credentials, RPC configuration, deploy targets and
 ## Mainnet migration
 
 Mainnet is the production target; read-only support is implemented but not verified or deployed. The API rejects attempts to enable any of the seven Mainnet feature flags until those features are implemented and reviewed. See [the migration report](docs/mainnet-migration.md) for architecture gaps, credential boundaries and release gates. These flags are denial-only safeguards, not a trading implementation.
+
+The API supports `GET /v1/transactions/:signature` for a read-only, cluster-verified status lookup. `UNKNOWN` does not mean a transaction failed or expired; `PROCESSED` is provisional, and even confirmed observations may be rolled back. Check commitment and reconcile ambiguous signatures before any retry. This endpoint does not submit, track persistently, or authorize transactions. It requires an accessible configured RPC and has not been verified against live RPC in this environment.
