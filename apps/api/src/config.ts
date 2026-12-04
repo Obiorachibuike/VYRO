@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DEFAULT_MAINNET_RPC } from './solana/network.js';
 import { validateReleaseControls } from './release/controls.js';
 
 const serviceUrl = (protocols: string[]) => z.string().refine(value => {
@@ -6,21 +7,17 @@ const serviceUrl = (protocols: string[]) => z.string().refine(value => {
 }, 'Invalid service URL');
 
 const schema = z.object({
-  SOLANA_CLUSTER: z.enum(['devnet', 'mainnet-beta']).default('devnet'),
-  SOLANA_RPC_URL: serviceUrl(['https:']).optional(),
+  SOLANA_CLUSTER: z.literal('mainnet-beta').default('mainnet-beta'),
+  SOLANA_RPC_URL: serviceUrl(['https:']).default(DEFAULT_MAINNET_RPC),
+  SOLANA_WS_URL: serviceUrl(['wss:']).optional(),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   HOST: z.string().default('0.0.0.0'),
   DATABASE_URL: serviceUrl(['postgres:', 'postgresql:']).optional(),
   REDIS_URL: serviceUrl(['redis:', 'rediss:']).optional(),
 });
 
-// No network fallback: Mainnet requires an explicitly provisioned HTTPS RPC.
+// Only Mainnet is accepted. Cluster identity is verified against RPC before reads.
 export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
   validateReleaseControls(env);
-  if (env.NODE_ENV === 'production' && !env.SOLANA_CLUSTER) throw new Error('SOLANA_CLUSTER must be explicitly set in production.');
-  const config = schema.parse(env);
-  if (config.SOLANA_CLUSTER === 'mainnet-beta' && !config.SOLANA_RPC_URL) {
-    throw new Error('SOLANA_RPC_URL is required for read-only Mainnet balance lookup.');
-  }
-  return config;
+  return schema.parse(env);
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app.js';
-import { createBalanceReader, GENESIS } from './balance.js';
+import { createBalanceReader } from './balance.js';
+import { MAINNET_GENESIS } from '../solana/network.js';
 const address = '11111111111111111111111111111111';
 describe('read-only wallet balance', () => {
   it('returns exact finalized balance without floating point conversion', async () => {
@@ -8,7 +9,7 @@ describe('read-only wallet balance', () => {
     const app = await createApp({}, reader);
     const response = await app.inject({ url: `/v1/wallets/${address}/balance` });
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ address, cluster: 'devnet', commitment: 'finalized', lamports: '9007199254740993', slot: '42' });
+    expect(response.json()).toEqual({ address, cluster: 'mainnet-beta', commitment: 'finalized', lamports: '9007199254740993', slot: '42' });
     expect(reader).toHaveBeenCalledOnce();
     await app.close();
   });
@@ -20,7 +21,7 @@ describe('read-only wallet balance', () => {
   it('returns a safe error if the RPC fails', async () => {
     const app = await createApp({}, vi.fn().mockRejectedValue(new Error('secret RPC detail')));
     const result = await app.inject({ url: `/v1/wallets/${address}/balance` });
-    expect(result.statusCode).toBe(503); expect(result.json().error.code).toBe('RPC_CONNECTION_FAILED'); expect(result.body).not.toContain('secret RPC detail'); await app.close();
+    expect(result.statusCode).toBe(503); expect(result.json().error.code).toBe('MAINNET_RPC_UNAVAILABLE'); expect(result.body).not.toContain('secret RPC detail'); await app.close();
   });
 });
 
@@ -29,23 +30,23 @@ describe('cluster-verified RPC', () => {
     const original = globalThis.fetch;
     const mock = vi.fn(async (_url: string | URL | Request, options?: RequestInit) => {
       const request = JSON.parse(String(options?.body));
-      return new Response(JSON.stringify({ jsonrpc: '2.0', id: request.id, result: GENESIS.devnet }), { headers: { 'content-type': 'application/json' } });
+      return new Response(JSON.stringify({ jsonrpc: '2.0', id: request.id, result: 'wrong-genesis' }), { headers: { 'content-type': 'application/json' } });
     });
     vi.stubGlobal('fetch', mock);
     try {
-      await expect(createBalanceReader('mainnet-beta', 'https://rpc.example.test')(address)).rejects.toThrow('RPC cluster mismatch');
+      await expect(createBalanceReader('https://rpc.example.test')(address)).rejects.toThrow('RPC cluster mismatch');
       expect(mock).toHaveBeenCalledTimes(1);
     } finally { vi.stubGlobal('fetch', original); }
   });
-  it.each(['devnet', 'mainnet-beta'] as const)('reads exact finalized balances on verified %s', async (cluster) => {
+  it('reads exact finalized balances on verified Mainnet', async () => {
     const mock = vi.fn(async (_url: string | URL | Request, options?: RequestInit) => {
       const request = JSON.parse(String(options?.body));
-      const result = request.method === 'getGenesisHash' ? GENESIS[cluster] : { context: { slot: 123 }, value: 1234567890 };
+      const result = request.method === 'getGenesisHash' ? MAINNET_GENESIS : { context: { slot: 123 }, value: 1234567890 };
       return new Response(JSON.stringify({ jsonrpc: '2.0', id: request.id, result }), { headers: { 'content-type': 'application/json' } });
     });
     vi.stubGlobal('fetch', mock);
     try {
-      expect(await createBalanceReader(cluster, 'https://rpc.example.test')(address)).toEqual({ lamports: '1234567890', slot: '123' });
+      expect(await createBalanceReader('https://rpc.example.test')(address)).toEqual({ lamports: '1234567890', slot: '123' });
       expect(mock).toHaveBeenCalledTimes(2);
       const second = JSON.parse(String(mock.mock.calls[1][1]?.body));
       expect(second.method).toBe('getBalance');

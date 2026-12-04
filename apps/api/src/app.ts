@@ -3,14 +3,15 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import { randomUUID } from 'node:crypto';
 import { loadConfig } from './config.js';
+import { createMainnetRpc, verifyMainnet } from './solana/network.js';
 import { createTransactionReader, validateSignature, type TransactionReader } from './transactions/status.js';
 import { createReadinessProbe, type ReadinessProbe } from './monitoring/readiness.js';
 import { createBalanceReader, validateAddress, type BalanceReader } from './wallet/balance.js';
 
 export async function createApp(env: NodeJS.ProcessEnv = process.env, balanceReader?: BalanceReader, probe?: ReadinessProbe, transactionReader?: TransactionReader) {
   const config = loadConfig(env);
-  const readTransaction = transactionReader ?? createTransactionReader(config.SOLANA_CLUSTER, config.SOLANA_RPC_URL);
-  const readBalance = balanceReader ?? createBalanceReader(config.SOLANA_CLUSTER, config.SOLANA_RPC_URL);
+  const readTransaction = transactionReader ?? createTransactionReader(config.SOLANA_RPC_URL);
+  const readBalance = balanceReader ?? createBalanceReader(config.SOLANA_RPC_URL);
   const app = Fastify({ logger: true, genReqId: () => randomUUID() });
   await app.register(helmet);
   await app.register(rateLimit, { max: 100, timeWindow: '1 minute' });
@@ -20,6 +21,15 @@ export async function createApp(env: NodeJS.ProcessEnv = process.env, balanceRea
     const dependencies = await readiness.check();
     const ready = Object.values(dependencies).every(state => state === 'ok');
     return reply.code(ready ? 200 : 503).send({ status: ready ? 'ready' : 'not_ready', cluster: config.SOLANA_CLUSTER, dependencies });
+  });
+  app.get('/v1/network', async (_request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    try {
+      await verifyMainnet(createMainnetRpc(config.SOLANA_RPC_URL), AbortSignal.timeout(10000));
+      return { cluster: config.SOLANA_CLUSTER, rpc: 'connected' };
+    } catch {
+      return reply.code(503).send({ cluster: config.SOLANA_CLUSTER, rpc: 'unavailable', error: { code: 'MAINNET_RPC_UNAVAILABLE', message: 'Mainnet RPC is unavailable or connected to the wrong network.', operation: 'network.verify', timestamp: new Date().toISOString(), referenceId: _request.id, recovery: 'Check the configured Mainnet RPC and retry.' } });
+    }
   });
   app.get('/health', async () => ({ status: 'ok', service: 'vyro-api', cluster: config.SOLANA_CLUSTER }));
   app.get('/v1/status', async () => ({
@@ -39,7 +49,7 @@ export async function createApp(env: NodeJS.ProcessEnv = process.env, balanceRea
     } catch (error) {
       // RPC exceptions may contain provider URLs and API keys: do not log them.
       request.log.error({ referenceId: request.id, errorType: error instanceof Error ? error.name : 'UnknownError' }, 'RPC balance lookup failed');
-      return fail(503, config.SOLANA_CLUSTER === 'mainnet-beta' ? 'MAINNET_RPC_UNAVAILABLE' : 'RPC_CONNECTION_FAILED', 'The balance could not be retrieved from the configured network.', 'Retry later; check the RPC service and network configuration.');
+      return fail(503, 'MAINNET_RPC_UNAVAILABLE', 'The balance could not be retrieved from the configured network.', 'Retry later; check the RPC service and network configuration.');
     }
   });
   app.get<{ Params: { signature: string } }>('/v1/transactions/:signature', async (request, reply) => {
