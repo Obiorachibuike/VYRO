@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app.js';
-import { GENESIS } from '../wallet/balance.js';
+import { MAINNET_GENESIS } from '../solana/network.js';
 import { createTransactionReader } from './status.js';
 const sig = '1'.repeat(64);
 
@@ -14,12 +14,12 @@ describe('transaction reconciliation lookup', () => {
   ] as const)('maps chain observation %s conservatively', async (value, status, commitment) => {
     const mock = vi.fn(async (_url: string | URL | Request, options?: RequestInit) => {
       const req = JSON.parse(String(options?.body));
-      const result = req.method === 'getGenesisHash' ? GENESIS.devnet : { context: { slot: 30 }, value: [value] };
+      const result = req.method === 'getGenesisHash' ? MAINNET_GENESIS : { context: { slot: 30 }, value: [value] };
       return new Response(JSON.stringify({ jsonrpc: '2.0', id: req.id, result }), { headers: { 'content-type': 'application/json' } });
     });
     vi.stubGlobal('fetch', mock);
     try {
-      expect(await createTransactionReader('devnet')(sig)).toEqual({ status, commitment, slot: value ? '23' : null });
+      expect(await createTransactionReader('https://rpc.example.test')(sig)).toEqual({ status, commitment, slot: value ? '23' : null });
       const request = JSON.parse(String(mock.mock.calls[1][1]?.body));
       expect(request.params[1].searchTransactionHistory).toBe(true);
     } finally { vi.unstubAllGlobals(); }
@@ -37,10 +37,10 @@ describe('transaction reconciliation lookup', () => {
   it('rejects mismatched cluster without querying transaction', async () => {
     const mock = vi.fn(async (_url: string | URL | Request, options?: RequestInit) => {
       const req = JSON.parse(String(options?.body));
-      return new Response(JSON.stringify({ jsonrpc: '2.0', id: req.id, result: GENESIS.devnet }), { headers: { 'content-type': 'application/json' } });
+      return new Response(JSON.stringify({ jsonrpc: '2.0', id: req.id, result: 'wrong-genesis' }), { headers: { 'content-type': 'application/json' } });
     });
     vi.stubGlobal('fetch', mock);
-    try { await expect(createTransactionReader('mainnet-beta', 'https://rpc.example.test')(sig)).rejects.toThrow('RPC cluster mismatch'); expect(mock).toHaveBeenCalledTimes(1); }
+    try { await expect(createTransactionReader('https://rpc.example.test')(sig)).rejects.toThrow('RPC cluster mismatch'); expect(mock).toHaveBeenCalledTimes(1); }
     finally { vi.unstubAllGlobals(); }
   });
 });

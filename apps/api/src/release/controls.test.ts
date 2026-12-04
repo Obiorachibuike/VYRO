@@ -4,7 +4,7 @@ import { MAINNET_FEATURE_FLAGS } from './controls.js';
 
 describe('Mainnet release gates', () => {
   it('keeps all features disabled by default and accepts explicit false', () => {
-    expect(loadConfig({}).SOLANA_CLUSTER).toBe('devnet');
+    expect(loadConfig({}).SOLANA_CLUSTER).toBe('mainnet-beta');
     expect(() => loadConfig(Object.fromEntries(MAINNET_FEATURE_FLAGS.map(flag => [flag, 'false'])))).not.toThrow();
   });
   for (const flag of MAINNET_FEATURE_FLAGS) {
@@ -14,8 +14,8 @@ describe('Mainnet release gates', () => {
       }
     });
   }
-  it('permits only read-only Mainnet with an explicit RPC', () => {
+  it('permits only read-only Mainnet', () => {
     expect(loadConfig({ SOLANA_CLUSTER: 'mainnet-beta', SOLANA_RPC_URL: 'https://rpc.example.test' }).SOLANA_CLUSTER).toBe('mainnet-beta');
-    expect(() => loadConfig({ SOLANA_CLUSTER: 'mainnet-beta' })).toThrow('SOLANA_RPC_URL');
+    expect(() => loadConfig({ SOLANA_CLUSTER: 'testnet' })).toThrow();
   });
 });

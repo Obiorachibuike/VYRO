@@ -8,7 +8,7 @@ describe('dependency readiness', () => {
     const app = await createApp({});
     const response = await app.inject({ url: '/ready' });
     expect(response.statusCode).toBe(503);
-    expect(response.json()).toEqual({ status: 'not_ready', cluster: 'devnet', dependencies: { database: 'not_configured', redis: 'not_configured' } });
+    expect(response.json()).toEqual({ status: 'not_ready', cluster: 'mainnet-beta', dependencies: { database: 'not_configured', redis: 'not_configured' } });
     await app.close();
   });
   it('reports healthy and unhealthy dependencies without exposing their errors', async () => {
@@ -20,10 +20,10 @@ describe('dependency readiness', () => {
     const good = await createApp({}, undefined, { check: async () => ({ database: 'ok', redis: 'ok' }), close: async () => {} });
     expect((await good.inject({ url: '/ready' })).statusCode).toBe(200); await good.close();
   });
-  it('rejects malformed and wrong protocol URLs without accepting mainnet', () => {
+  it('rejects malformed and wrong protocol URLs without accepting unsupported networks', () => {
     expect(() => loadConfig({ DATABASE_URL: 'redis://localhost:6379' })).toThrow();
     expect(() => loadConfig({ REDIS_URL: 'https://localhost' })).toThrow();
-    expect(() => loadConfig({ SOLANA_CLUSTER: 'mainnet-beta' })).toThrow();
+    expect(() => loadConfig({ SOLANA_CLUSTER: 'testnet' })).toThrow();
   });
   it('reports unreachable services as unavailable', async () => {
     const probe = createReadinessProbe('postgresql://localhost:1/vyro', 'redis://localhost:1');

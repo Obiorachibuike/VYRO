@@ -6,9 +6,9 @@ import type { StandardConnectFeature, StandardDisconnectFeature, StandardEventsF
 
 type Balance = { lamports: string; slot: string; cluster: string; commitment: string };
 function sol(lamports: string) { const value = BigInt(lamports); return `${value / 1_000_000_000n}.${(value % 1_000_000_000n).toString().padStart(9, '0')}`; }
-export default function WalletPanel({ cluster }: { cluster: 'devnet' | 'mainnet-beta' }) {
-  const chain = cluster === 'mainnet-beta' ? 'solana:mainnet' : 'solana:devnet';
-  const label = cluster === 'mainnet-beta' ? 'Mainnet Beta' : 'Devnet';
+export default function WalletPanel() {
+  const chain = 'solana:mainnet';
+  const label = 'Solana Mainnet';
   const [wallets, setWallets] = useState<readonly Wallet[]>([]);
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [account, setAccount] = useState('');
@@ -48,7 +48,7 @@ export default function WalletPanel({ cluster }: { cluster: 'devnet' | 'mainnet-
       const response = await fetch(`/api/v1/wallets/${encodeURIComponent(account)}/balance`, { cache: 'no-store' });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error?.message || 'Balance lookup failed.');
-      if (body.cluster !== cluster || !/^\d+$/.test(body.lamports) || !/^\d+$/.test(body.slot)) throw new Error('Invalid balance response.');
+      if (body.cluster !== 'mainnet-beta' || !/^\d+$/.test(body.lamports) || !/^\d+$/.test(body.slot)) throw new Error('Invalid balance response.');
       if (id === requestId.current) setBalance(body);
     } catch (e) { if (id === requestId.current) setError(e instanceof Error && e.message !== 'Failed to fetch' && !(e instanceof SyntaxError) ? e.message : 'Balance service unavailable. Check that the API is running and try again.'); }
     finally { if (id === requestId.current) setLoading(false); }
