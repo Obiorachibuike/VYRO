@@ -2,6 +2,7 @@
 
 VYRO targets **Solana Mainnet Beta exclusively**. This repository is an early foundation, not a functioning DEX. Wallet connection and SOL balance lookup are read-only. Trading, signing, authentication, token accounts, market data, persistence, automation and smart contracts are not implemented. Do not use the application to manage real funds.
 
+
 ## Architecture and configuration
 
 - `apps/web`: Next.js application with Mainnet Wallet Standard connection. Wallet connection is not authentication. The interface requests its API via a relative `/api` proxy and displays verified RPC connectivity when available.
