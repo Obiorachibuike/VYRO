@@ -6,10 +6,12 @@ import { loadConfig } from './config.js';
 import { createMainnetRpc, verifyMainnet } from './solana/network.js';
 import { createTransactionReader, validateSignature, type TransactionReader } from './transactions/status.js';
 import { createReadinessProbe, type ReadinessProbe } from './monitoring/readiness.js';
+import { createTokenAccountsReader, type TokenAccountsReader } from './wallet/token-accounts.js';
 import { createBalanceReader, validateAddress, type BalanceReader } from './wallet/balance.js';
 
-export async function createApp(env: NodeJS.ProcessEnv = process.env, balanceReader?: BalanceReader, probe?: ReadinessProbe, transactionReader?: TransactionReader) {
+export async function createApp(env: NodeJS.ProcessEnv = process.env, balanceReader?: BalanceReader, probe?: ReadinessProbe, transactionReader?: TransactionReader, tokenAccountsReader?: TokenAccountsReader) {
   const config = loadConfig(env);
+  const readTokens = tokenAccountsReader ?? createTokenAccountsReader(config.SOLANA_RPC_URL);
   const readTransaction = transactionReader ?? createTransactionReader(config.SOLANA_RPC_URL);
   const readBalance = balanceReader ?? createBalanceReader(config.SOLANA_RPC_URL);
   const app = Fastify({ logger: true, genReqId: () => randomUUID() });
@@ -50,6 +52,19 @@ export async function createApp(env: NodeJS.ProcessEnv = process.env, balanceRea
       // RPC exceptions may contain provider URLs and API keys: do not log them.
       request.log.error({ referenceId: request.id, errorType: error instanceof Error ? error.name : 'UnknownError' }, 'RPC balance lookup failed');
       return fail(503, 'MAINNET_RPC_UNAVAILABLE', 'The balance could not be retrieved from the configured network.', 'Retry later; check the RPC service and network configuration.');
+    }
+  });
+  app.get<{ Params: { address: string } }>('/v1/wallets/:address/token-accounts', async (request, reply) => {
+    const operation = 'wallet.token_accounts';
+    const fail = (status: number, code: string, message: string, recovery: string) => reply.code(status).send({ error: { code, message, operation, timestamp: new Date().toISOString(), referenceId: request.id, recovery } });
+    try { validateAddress(request.params.address); } catch { return fail(400, 'WALLET_ADDRESS_INVALID', 'The wallet address is invalid.', 'Enter a valid Solana public address.'); }
+    try {
+      const snapshot = await readTokens(request.params.address);
+      reply.header('Cache-Control', 'no-store');
+      return { address: request.params.address, cluster: config.SOLANA_CLUSTER, commitment: 'finalized', ...snapshot };
+    } catch (error) {
+      request.log.error({ referenceId: request.id, errorType: error instanceof Error ? error.name : 'UnknownError' }, 'Token accounts lookup failed');
+      return fail(503, 'MAINNET_RPC_UNAVAILABLE', 'Mainnet token accounts could not be retrieved.', 'Check the Mainnet RPC provider and retry.');
     }
   });
   app.get<{ Params: { signature: string } }>('/v1/transactions/:signature', async (request, reply) => {
