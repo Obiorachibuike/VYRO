@@ -53,6 +53,29 @@ describe('wallet signature verification', () => {
     await expect(verifyWalletSignature({ wallet: address, message: 'x', signatureBase64: Buffer.alloc(32).toString('base64') })).resolves.toBe(false);
     await expect(verifyWalletSignature({ wallet: 'not-an-address', message: 'x', signatureBase64: Buffer.alloc(64).toString('base64') })).resolves.toBe(false);
   });
+
+  /**
+   * Regression test for a real authentication bypass.
+   *
+   * Node 22's WebCrypto intermittently accepts an all-zero Ed25519 signature
+   * against the all-zero public key (the base58 `111…1` address). That key is
+   * not a valid Ed25519 key, so the check must reject it before reaching
+   * WebCrypto. The bypass reproduced roughly 1 in 4 messages, so this asserts
+   * over many messages rather than one.
+   */
+  it('never accepts a degenerate key or signature', async () => {
+    const zeroSignature = Buffer.alloc(64).toString('base64');
+    for (let index = 0; index < 60; index += 1) {
+      const wallet = '11111111111111111111111111111111';
+      const message = `challenge-${index}`;
+      await expect(verifyWalletSignature({ wallet, message, signatureBase64: zeroSignature })).resolves.toBe(false);
+    }
+    // A real wallet must also reject a zero signature (Ed25519 requires s≠0).
+    const { wallet: realWallet } = makeWallet();
+    for (let index = 0; index < 10; index += 1) {
+      await expect(verifyWalletSignature({ wallet: realWallet, message: `m-${index}`, signatureBase64: zeroSignature })).resolves.toBe(false);
+    }
+  });
 });
 
 describe('sessions', () => {
