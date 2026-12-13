@@ -1,16 +1,26 @@
 'use client';
 import Link from 'next/link';
 import { ArrowRight, Activity, ShieldAlert, Server, Database, Radio } from 'lucide-react';
-import { api, ApiRequestError, type Capabilities, type MarketToken, type Portfolio, type Readiness } from '../lib/api';
+import { api, type Capabilities, type MarketToken, type Portfolio, type Readiness } from '../lib/api';
 import { formatCompactUsd, shortenAddress } from '../lib/format';
 import { useAsync, Card, CardHead, ErrorState, Skeleton, StatusBadge, Metric, DataAge, EmptyState } from '../components/ui';
 import { PageHeader, RequireWallet } from '../components/page-kit';
 import { useWallet } from '../components/wallet-provider';
 
+/** Structural guard so a 503 readiness body can be read as data. */
+function isPayloadError(value: unknown): value is { status: number; payload: unknown } {
+  return typeof value === 'object' && value !== null && 'status' in value && 'payload' in value;
+}
+
 export default function OverviewPage() {
   const wallet = useWallet();
   const capabilities = useAsync<Capabilities>(() => api.get('/v1/capabilities'), []);
-  const readiness = useAsync<Readiness>(() => api.get('/ready'), []);
+  const readiness = useAsync<Readiness>(() => api.get<Readiness>('/ready').catch((error: unknown): Readiness => {
+    // A 503 readiness response is a valid report (the dependency table is the
+    // body), not a transport failure.
+    if (isPayloadError(error) && error.status === 503 && error.payload) return error.payload as Readiness;
+    throw error;
+  }), []);
   const trending = useAsync<{ tokens: MarketToken[]; provider: string; observedAt: string; notes: string[] }>(() => api.get('/v1/markets/trending'), []);
   const portfolio = useAsync<Portfolio>(
     () => wallet.address ? api.get(`/v1/wallets/${wallet.address}/portfolio`) : Promise.reject(null),

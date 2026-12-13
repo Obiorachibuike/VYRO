@@ -4,8 +4,8 @@ import { useMemo, useState } from 'react';
 import { Search, Star, TrendingDown, TrendingUp } from 'lucide-react';
 import { api, type MarketToken } from '../../lib/api';
 import { formatCompactUsd, shortenAddress } from '../../lib/format';
-import { useAsync, Card, CardHead, ErrorState, Skeleton, EmptyState, DataAge, PercentText, useToast } from '../../components/ui';
-import { PageHeader, RequireWallet } from '../../components/page-kit';
+import { useAsync, Card, CardHead, ErrorState, Skeleton, EmptyState, DataAge, useToast } from '../../components/ui';
+import { PageHeader } from '../../components/page-kit';
 import { useWallet } from '../../components/wallet-provider';
 
 type MarketsResponse = { tokens: MarketToken[]; provider: string; observedAt: string; notes: string[] };

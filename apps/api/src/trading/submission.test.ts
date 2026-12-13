@@ -9,7 +9,7 @@ const MAINNET = MAINNET_GENESIS;
 const BLOCKHASH = 'EkSnNWid2cvwEVnVx9aBqawnmiCNiDgp3gUdkDPTKN1N';
 const SIG = '5VERv8NMvzbJMEkV8xnrLkEaWRtSz9CosKDYjCJjBRnbJLgp8uirBgmQpjKhoR4tjF3ZpRzrFmBV6UjKdiSZkQUW';
 
-function transportWith(handler: (method: string, params: unknown[]) => unknown) {
+function transportWith(handler: (method: string, params?: unknown) => unknown) {
   vi.stubGlobal('fetch', rpcFetch(handler));
   return createSubmissionTransport('https://rpc.test.invalid');
 }
@@ -46,7 +46,8 @@ describe('mainnet submission transport', () => {
   it('maps a signature status to a commitment without inventing finality', async () => {
     const transport = transportWith((method, params) => {
       if (method === 'getGenesisHash') return MAINNET;
-      const requested = (params[0] as string[])[0];
+      // getSignatureStatuses params are positional: [ [signatures], {options} ]
+      const requested = ((params ?? []) as unknown[][])[0]?.[0];
       return {
         context: { slot: 43 },
         value: [requested === SIG ? { slot: 42, confirmations: 1, err: null, confirmationStatus: 'confirmed' } : null],

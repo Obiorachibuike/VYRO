@@ -38,5 +38,10 @@ jobs:
           RUN_SERVICE_INTEGRATION: '1'
           DATABASE_URL: postgresql://vyro:test-only@localhost:5432/vyro
           REDIS_URL: redis://localhost:6379
+      - name: Verify migrations apply cleanly against PostgreSQL
+        run: npm run db:migrate --workspace @vyro/api
+        env:
+          DATABASE_URL: postgresql://vyro:test-only@localhost:5432/vyro
+          AUTH_SESSION_SECRET: ci-runner-generated-session-key
       - run: npm run build
       - run: npm audit --audit-level=high

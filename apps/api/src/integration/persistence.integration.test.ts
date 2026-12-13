@@ -4,7 +4,7 @@ import { createDatabase, runMigrations } from '../db/client.js';
 import { schema } from '../db/client.js';
 import { swapIntents, users, wallets, watchlistItems, watchlists } from '../db/schema.js';
 
-const enabled = process.env.RUN_DB_INTEGRATION === '1';
+const enabled = (process.env.RUN_DB_INTEGRATION === '1' || process.env.RUN_SERVICE_INTEGRATION === '1');
 const url = process.env.DATABASE_URL;
 
 /**

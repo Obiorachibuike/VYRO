@@ -13,7 +13,7 @@ import { applySlippage } from '../solana/amounts.js';
 import type { Cache } from '../db/redis.js';
 import { loadConfig } from '../config.js';
 
-const enabled = process.env.RUN_DB_INTEGRATION === '1' && Boolean(process.env.DATABASE_URL);
+const enabled = (process.env.RUN_DB_INTEGRATION === '1' || process.env.RUN_SERVICE_INTEGRATION === '1') && Boolean(process.env.DATABASE_URL);
 const SOL = 'So11111111111111111111111111111111111111112';
 const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 const BLOCKHASH = 'EkSnNWid2cvwEVnVx9aBqawnmiCNiDgp3gUdkDPTKN1N';

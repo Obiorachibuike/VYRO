@@ -4,7 +4,7 @@ import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { AlertTriangle, ArrowLeft, ShieldQuestion, Star } from 'lucide-react';
 import { api, type RiskAssessment, type TokenDetail } from '../../../lib/api';
-import { formatCompactUsd, percentOf, shortenAddress } from '../../../lib/format';
+import { formatCompactUsd, shortenAddress } from '../../../lib/format';
 import { useAsync, Card, CardHead, ErrorState, Skeleton, StatusBadge, StatRow, DataAge, PercentText, CopyButton, useToast } from '../../../components/ui';
 import { useWallet } from '../../../components/wallet-provider';
 
