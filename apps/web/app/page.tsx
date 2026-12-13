@@ -1,21 +1,175 @@
-import WalletPanel from './wallet';
-import NetworkStatus from './network-status';
-import { Activity, ArrowDownLeft, ArrowUpRight, ChartNoAxesCombined, CircleHelp, Compass, Layers3, LockKeyhole, Radar, ShieldCheck, Wallet, Zap } from 'lucide-react';
+'use client';
+import Link from 'next/link';
+import { ArrowRight, Activity, ShieldAlert, Server, Database, Radio } from 'lucide-react';
+import { api, type Capabilities, type MarketToken, type Portfolio, type Readiness } from '../lib/api';
+import { formatCompactUsd, shortenAddress } from '../lib/format';
+import { useAsync, Card, CardHead, ErrorState, Skeleton, StatusBadge, Metric, DataAge, EmptyState } from '../components/ui';
+import { PageHeader, RequireWallet } from '../components/page-kit';
+import { useWallet } from '../components/wallet-provider';
 
-const modules = [
-  { icon: Radar, title: 'Token discovery', description: 'Find emerging tokens and monitor market activity.', tag: 'DATA INTEGRATION PENDING' },
-  { icon: ChartNoAxesCombined, title: 'Trading terminal', description: 'Analyze markets and execute wallet-authorized trades.', tag: 'TRADING NOT ENABLED' },
-  { icon: Wallet, title: 'Portfolio', description: 'Track your holdings and on-chain positions in one place.', tag: 'READ-ONLY SOL BALANCE' },
-];
-export default function Home() {
-  const label = 'Solana Mainnet';
-  return <div className="shell">
-    <aside className="sidebar"><div className="brand"><div className="brandmark"><Zap size={20} fill="currentColor" /></div><span>VYRO<span className="brand-dot">.</span></span></div><div className="side-label">WORKSPACE</div><div className="side-active"><Compass size={17}/> Overview <span>01</span></div><div className="side-bottom"><div className="side-note"><ShieldCheck size={17}/><div><strong>Built for self-custody</strong><p>Your keys stay yours.</p></div></div><div className="version">VYRO TERMINAL <span>v0.1</span></div></div></aside>
-    <main><header className="topbar"><div className="breadcrumb">Workspace <span>/</span> <strong>Overview</strong></div><div className="header-right"><span className="network"><i/> {label.toUpperCase()}</span><span className="phase">EARLY DEVELOPMENT</span></div></header>
-      <div className="content"><div className="intro"><div><div className="eyebrow"><span/> THE SOLANA TRADING WORKSPACE</div><h1>See the market.<br/><em>Move with clarity.</em></h1><p>One workspace for discovery, trading, and everything in between. Built for the pace of Solana.</p></div><div className="intro-aside"><div className="orb"><div className="orb-inner"><Zap size={36} fill="currentColor"/></div></div><span>YOUR EDGE STARTS HERE</span></div></div>
-      <NetworkStatus/><div className="status-line"><span><i/> CONFIGURED NETWORK: {label.toUpperCase()}</span><p>Wallet access is read-only; trading is not yet available. Verify your wallet and network before continuing.</p></div>
-      <div className="section-heading"><div><div className="kicker">YOUR WORKSPACE</div><h2>Everything in one place<span>.</span></h2><p>Explore what’s coming to the terminal.</p></div><div className="section-index">01 / 03</div></div>
-      <div className="cards">{modules.map(({icon: Icon,title,description,tag},i)=><article className="card" key={title}><div className="card-top"><div className="icon-box"><Icon size={20}/></div><span>0{i+1}</span></div><h3>{title}</h3><p>{description}</p><div className="card-footer"><span><i/> {tag}</span><ArrowUpRight size={17}/></div></article>)}</div>
-      <WalletPanel/><div className="lower"><section className="panel"><div className="panel-head"><div><div className="kicker">MARKET OVERVIEW</div><h3>Discovery feed</h3></div><Activity size={19}/></div><div className="empty"><div className="empty-icon"><Layers3 size={24}/></div><strong>No market data connected</strong><p>Live token discovery will appear here once a market-data provider is configured and integrated.</p><span>AWAITING INTEGRATION</span></div></section><section className="panel readiness"><div className="panel-head"><div><div className="kicker">PLATFORM STATUS</div><h3>Getting started</h3></div><CircleHelp size={19}/></div><div className="readiness-row"><div className="small-icon"><Activity size={17}/></div><div><strong>{label} environment</strong><p>Configured network; RPC verified on balance lookup</p></div><span>CONFIGURED</span></div><div className="readiness-row"><div className="small-icon"><Wallet size={17}/></div><div><strong>Wallet connection</strong><p>Read-only {label} access</p></div><span>READ ONLY</span></div><div className="readiness-row"><div className="small-icon"><LockKeyhole size={17}/></div><div><strong>Trading access</strong><p>Not enabled in this release</p></div><span>LOCKED</span></div><div className="readiness-foot"><ArrowDownLeft size={15}/> Trading and transfers are disabled.</div></section></div>
-      <footer><span>© VYRO · BUILT FOR SOLANA</span><span>{label.toUpperCase()} · READ ONLY <i/></span></footer></div></main></div>;
+/** Structural guard so a 503 readiness body can be read as data. */
+function isPayloadError(value: unknown): value is { status: number; payload: unknown } {
+  return typeof value === 'object' && value !== null && 'status' in value && 'payload' in value;
+}
+
+export default function OverviewPage() {
+  const wallet = useWallet();
+  const capabilities = useAsync<Capabilities>(() => api.get('/v1/capabilities'), []);
+  const readiness = useAsync<Readiness>(() => api.get<Readiness>('/ready').catch((error: unknown): Readiness => {
+    // A 503 readiness response is a valid report (the dependency table is the
+    // body), not a transport failure.
+    if (isPayloadError(error) && error.status === 503 && error.payload) return error.payload as Readiness;
+    throw error;
+  }), []);
+  const trending = useAsync<{ tokens: MarketToken[]; provider: string; observedAt: string; notes: string[] }>(() => api.get('/v1/markets/trending'), []);
+  const portfolio = useAsync<Portfolio>(
+    () => wallet.address ? api.get(`/v1/wallets/${wallet.address}/portfolio`) : Promise.reject(null),
+    [wallet.address],
+  );
+
+  const tradingEnabled = capabilities.state.status === 'success' && capabilities.state.data.capabilities.trading?.enabled === true;
+
+  return (
+    <>
+      <PageHeader
+        title="Overview"
+        subtitle="A single view of Mainnet state, service health and release gates. Every number below is either read from the chain, from a labelled market provider, or explicitly reported as unavailable."
+        action={<Link href="/discover" className="btn primary">Explore markets <ArrowRight size={14} /></Link>}
+      />
+
+      <div className="grid cols-4" style={{ marginBottom: 16 }}>
+        <Metric
+          label="Portfolio value"
+          value={portfolio.state.status === 'success' ? (formatCompactUsd(portfolio.state.data.totals.valuedUsd) ?? '—') : '—'}
+          hint={portfolio.state.status === 'success'
+            ? `${portfolio.state.data.totals.tokenCount} token positions · ${portfolio.state.data.totals.unvaluedPositions} unpriced`
+            : wallet.connected ? 'Reading Mainnet…' : 'Connect a wallet to evaluate holdings'}
+        />
+        <Metric
+          label="SOL balance"
+          value={portfolio.state.status === 'success' ? `${Number(portfolio.state.data.sol.uiAmount).toFixed(4)}` : '—'}
+          hint={portfolio.state.status === 'success' ? <DataAge iso={portfolio.state.data.freshness.observedAt} /> : 'Lamport-exact balance report'}
+        />
+        <Metric
+          label="Trading release"
+          value={<span className={tradingEnabled ? 'green' : 'amber'}>{tradingEnabled ? 'ENABLED' : 'GATED'}</span>}
+          hint={tradingEnabled ? 'All gates cleared for this deployment' : 'Fails closed until review, monitoring and approval are recorded'}
+        />
+        <Metric
+          label="Market observations"
+          value={trending.state.status === 'success' ? trending.state.data.tokens.length : '—'}
+          hint={trending.state.status === 'success' ? <>Provider {trending.state.data.provider} · <DataAge iso={trending.state.data.observedAt} /></> : 'Reading providers…'}
+        />
+      </div>
+
+      <div className="grid cols-2" style={{ alignItems: 'start' }}>
+        <Card>
+          <CardHead
+            kicker="MARKET"
+            title="Trending on Mainnet"
+            subtitle="Ranked token activity reported by the configured market provider."
+            action={<Link href="/discover" className="btn ghost sm">All markets</Link>}
+          />
+          {trending.state.status === 'loading' && <Skeleton rows={5} />}
+          {trending.state.status === 'error' && <ErrorState error={trending.state.error} onRetry={trending.reload} />}
+          {trending.state.status === 'success' && (trending.state.data.tokens.length === 0
+            ? <EmptyState title="No trending tokens reported" description="The market provider returned no eligible Mainnet tokens. This is an upstream empty result, not a VYRO failure." />
+            : (
+              <div style={{ overflowX: 'auto' }}>
+                <table className="table">
+                  <thead><tr><th>Token</th><th className="num">Price</th><th className="num">24h</th><th className="num">Liquidity</th></tr></thead>
+                  <tbody>
+                    {trending.state.data.tokens.slice(0, 6).map(token => (
+                      <tr key={token.mint}>
+                        <td>
+                          <Link href={`/token/${token.mint}`} className="token-cell">
+                            <span className="token-avatar">{(token.symbol ?? '?').slice(0, 3).toUpperCase()}</span>
+                            <span className="names"><strong>{token.symbol ?? 'Unknown'}</strong><span>{shortenAddress(token.mint, 4, 4)}</span></span>
+                          </Link>
+                        </td>
+                        <td className="num">{formatCompactUsd(token.priceUsd) ?? '—'}</td>
+                        <td className={`num ${Number(token.priceChange24hPct ?? 0) >= 0 ? 'up' : 'down'}`}>{token.priceChange24hPct === null ? '—' : `${Number(token.priceChange24hPct) > 0 ? '+' : ''}${Number(token.priceChange24hPct).toFixed(2)}%`}</td>
+                        <td className="num">{formatCompactUsd(token.liquidityUsd) ?? '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ))}
+        </Card>
+
+        <div className="stack">
+          <Card>
+            <CardHead kicker="SYSTEM" title="Service readiness" subtitle="Separate liveness from dependency readiness. Trading readiness is tracked independently." action={<button className="btn ghost sm" onClick={() => { void readiness.reload(); void capabilities.reload(); }}>Refresh</button>} />
+            <div className="card-pad" style={{ paddingTop: 10 }}>
+              {readiness.state.status === 'loading' && <Skeleton rows={3} />}
+              {readiness.state.status === 'error' && <ErrorState error={readiness.state.error} onRetry={readiness.reload} />}
+              {readiness.state.status === 'success' && (
+                <>
+                  <div className="stat-row"><span className="k"><Database size={12} /> Database</span><span className="v">{readiness.state.data.dependencies.database}</span></div>
+                  <div className="stat-row"><span className="k"><Radio size={12} /> Redis</span><span className="v">{readiness.state.data.dependencies.redis}</span></div>
+                  <div className="stat-row"><span className="k"><Server size={12} /> Migrations</span><span className="v">{readiness.state.data.migrations}</span></div>
+                  <div className="stat-row"><span className="k"><Activity size={12} /> RPC genesis</span><span className="v">{capabilities.state.status === 'success' ? capabilities.state.data.readiness.rpc : '—'}</span></div>
+                </>
+              )}
+              {capabilities.state.status === 'success' && capabilities.state.data.readiness.failures.length > 0 && (
+                <div className="alert warn" style={{ marginTop: 12 }}>
+                  <ShieldAlert size={15} style={{ flex: 'none' }} />
+                  <div>
+                    <div className="alert-title">Readiness warnings</div>
+                    {capabilities.state.data.readiness.failures.map(failure => <div key={failure} className="mono tiny">{failure}</div>)}
+                  </div>
+                </div>
+              )}
+            </div>
+          </Card>
+
+          <Card>
+            <CardHead kicker="RELEASE" title="Capability gates" subtitle="Each capability ships independently. A gate only opens when implementation, tests, review, monitoring and approval are all recorded." />
+            <div className="card-pad" style={{ paddingTop: 8 }}>
+              {capabilities.state.status === 'loading' && <Skeleton rows={4} />}
+              {capabilities.state.status === 'error' && <ErrorState error={capabilities.state.error} onRetry={capabilities.reload} />}
+              {capabilities.state.status === 'success' && Object.entries(capabilities.state.data.capabilities).slice(0, 8).map(([name, gate]) => (
+                <div className="stat-row" key={name}>
+                  <span className="k" style={{ textTransform: 'capitalize' }}>{name.replace(/([A-Z])/g, ' $1')}</span>
+                  <span className="v">{gate.enabled ? <StatusBadge tone="ok">Enabled</StatusBadge> : <StatusBadge tone="locked">Locked</StatusBadge>}</span>
+                </div>
+              ))}
+            </div>
+          </Card>
+        </div>
+      </div>
+
+      <div style={{ marginTop: 16 }}>
+        <RequireWallet title="Portfolio overview">
+          <Card>
+            <CardHead kicker="ACCOUNT" title="Your holdings" subtitle="Balances are read live and priced only when a provider observation is available." action={<Link href="/portfolio" className="btn ghost sm">Full portfolio</Link>} />
+            {portfolio.state.status === 'success' && (
+              <div style={{ overflowX: 'auto' }}>
+                <table className="table">
+                  <thead><tr><th>Asset</th><th className="num">Amount</th><th className="num">Value</th><th>Source</th></tr></thead>
+                  <tbody>
+                    <tr>
+                      <td><div className="token-cell"><span className="token-avatar">SOL</span><span className="names"><strong>Solana</strong><span>native</span></span></div></td>
+                      <td className="num">{portfolio.state.data.sol.uiAmount}</td>
+                      <td className="num">{formatCompactUsd(portfolio.state.data.sol.valueUsd) ?? <span className="dim">unvalued</span>}</td>
+                      <td className="small">{portfolio.state.data.sol.valueStatus}</td>
+                    </tr>
+                    {portfolio.state.data.positions.slice(0, 5).map(position => (
+                      <tr key={`${position.program}:${position.mint}`}>
+                        <td><div className="token-cell"><span className="token-avatar">{(position.symbol ?? '?').slice(0, 3).toUpperCase()}</span><span className="names"><strong>{position.symbol ?? 'Unknown'}</strong><span>{shortenAddress(position.mint, 4, 4)}</span></span></div></td>
+                        <td className="num">{position.uiAmount}</td>
+                        <td className="num">{formatCompactUsd(position.valueUsd) ?? <span className="dim">unpriced</span>}</td>
+                        <td className="small">{position.valueStatus}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+        </RequireWallet>
+      </div>
+    </>
+  );
 }

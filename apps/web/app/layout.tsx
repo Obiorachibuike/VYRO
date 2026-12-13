@@ -1,4 +1,24 @@
 import type { Metadata } from 'next';
 import './globals.css';
-export const metadata: Metadata = { title: 'VYRO | Solana Mainnet', description: 'A Solana Mainnet trading workspace.' };
-export default function Layout({ children }: Readonly<{ children: React.ReactNode }>) { return <html lang="en"><body>{children}</body></html>; }
+import { WalletProvider } from '../components/wallet-provider';
+import { Shell } from '../components/shell';
+import { ToastProvider } from '../components/ui';
+
+export const metadata: Metadata = {
+  title: 'VYRO · Solana Mainnet Trading Terminal',
+  description: 'Wallet-verified portfolio, token intelligence and gated Solana Mainnet trading workspace.',
+};
+
+export default function Layout({ children }: Readonly<{ children: React.ReactNode }>) {
+  return (
+    <html lang="en">
+      <body>
+        <ToastProvider>
+          <WalletProvider>
+            <Shell>{children}</Shell>
+          </WalletProvider>
+        </ToastProvider>
+      </body>
+    </html>
+  );
+}

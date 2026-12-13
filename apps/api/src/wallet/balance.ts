@@ -13,3 +13,16 @@ export function createBalanceReader(rpcUrl: string): BalanceReader {
     return { lamports: result.value.toString(), slot: result.context.slot.toString() };
   };
 }
+
+export type SlotReader = () => Promise<bigint>;
+
+/** Used to detect RPC slot lag so stale balances can be labelled rather than trusted. */
+export function createSlotReader(rpcUrl: string): SlotReader {
+  const rpc = createMainnetRpc(rpcUrl);
+  return async () => {
+    const signal = AbortSignal.timeout(8000);
+    await verifyMainnet(rpc, signal);
+    const slot = await rpc.getSlot({ commitment: 'finalized' }).send({ abortSignal: signal });
+    return BigInt(slot);
+  };
+}

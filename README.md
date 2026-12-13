@@ -1,24 +1,96 @@
 # VYRO
 
-VYRO targets **Solana Mainnet Beta exclusively**. This repository is an early foundation, not a functioning DEX. Wallet connection and SOL balance lookup are read-only. Trading, signing, authentication, token accounts, market data, persistence, automation and smart contracts are not implemented. Do not use the application to manage real funds.
+VYRO is a Solana **Mainnet Beta** trading workspace: wallet-verified portfolio and token
+intelligence, plus a trading pipeline that is implemented, tested, and deliberately
+**release-gated**. There is no devnet or testnet configuration and no cluster switch.
 
+> **Status:** the backend and terminal are implemented and tested. Trading is **disabled
+> by default** in every deployment because security review, production monitoring and
+> explicit release approval have not been recorded. No Mainnet transaction has been
+> broadcast by this codebase in any environment we operate. Do not use it to manage
+> real funds.
 
-## Architecture and configuration
+## What exists
 
-- `apps/web`: Next.js application with Mainnet Wallet Standard connection. Wallet connection is not authentication. The interface requests its API via a relative `/api` proxy and displays verified RPC connectivity when available.
-- `apps/api`: Fastify API with Mainnet-only configuration, read-only finalized SOL balance and transaction signature status lookups. Each RPC operation verifies the full Mainnet genesis hash before reading. `/health` is process liveness; `/ready` checks PostgreSQL and Redis only; `/v1/network` checks RPC identity and connectivity. No health endpoint implies trading readiness.
-- PostgreSQL and Redis readiness probes and local Compose services are present; database persistence, Prisma models, migrations and BullMQ workers are not implemented.
+| Area | State |
+| --- | --- |
+| Mainnet-only RPC identity (genesis hash verified before every sensitive call) | implemented, tested |
+| PostgreSQL persistence: 22 tables, migrations, FKs, uniques, exact numeric amounts | implemented, tested against real PostgreSQL |
+| Wallet-signature authentication (single-use challenge → ed25519 verify → hashed-token session) | implemented, tested (unit + DB integration) |
+| SOL / SPL / Token-2022 balances with lamport-exact amounts and honest valuation status | implemented, tested |
+| Market data via provider abstraction (DEX Screener primary, Jupiter fallback) with freshness | implemented, tested |
+| Token risk engine (evidence-first, explicit limitations, never labels a token “safe”) | implemented, tested |
+| Jupiter swap lifecycle: quote → validate → construct → simulate → sign → submit → confirm → reconcile | implemented, tested (unit + DB integration); **broadcast disabled by release gate** |
+| Trading terminal UI (15 routes, Wallet Standard, real loading/empty/error states) | implemented, builds clean |
+| Limit orders, sniper, copy trading, launchpad, pools, staking | **not implemented** — pages show their acceptance criteria, not simulated UI |
+| Automated execution workers / scheduled reconciliation | not implemented |
 
-`SOLANA_CLUSTER` defaults to `mainnet-beta` and rejects any other value. `SOLANA_RPC_URL` must be HTTPS and defaults to Solana's public Mainnet RPC; provision a reliable Mainnet provider for production. The URL stays server-side and may contain secrets; do not commit them. `SOLANA_WS_URL`, if set, must use WSS; WebSocket subscriptions and endpoint identity verification are not implemented. Never assume a syntactically valid URL points to Mainnet: HTTP RPC identity is checked by genesis hash before reads. No fallback to another network exists.
+Nothing in this repository is deployed, audited, or approved for production use.
 
-The existing Vercel deployment hosts only the web app; it does not host the API. Deploy the API separately and set `API_INTERNAL_URL` on the Next server before expecting the proxy or RPC status to work. No deployment or Mainnet connectivity has been verified as part of this change. Wallet addresses and transaction signatures sent to the API may appear in server logs. Public RPCs may rate-limit or be unavailable.
+## Architecture
 
-## Local setup and checks
+- `apps/web` — Next.js 16 (App Router). Dark trading terminal; every request goes to a
+  relative `/api` path that the Next server rewrites to `API_INTERNAL_URL`. No backend
+  URL or secret is exposed to the browser bundle.
+- `apps/api` — Fastify 5. Features are split by domain: `auth`, `wallet`, `market`,
+  `risk`, `trading`, `portfolio`, `automation`, `release`, `observability`.
+- PostgreSQL is the system of record. Redis is used for caching, rate limiting and
+  idempotency reservations. Both are required for trading readiness.
 
-Requires Node.js 22 and npm. Run `npm ci`; optionally start local services with `docker compose up -d`. Copy `.env.example` to `.env` and export it in the API shell with `set -a; . ./.env; set +a`. The example database credentials are for isolated local use only. Start `npm run dev:api` and `npm run dev` in separate terminals. Do not use real funds. To run the live PostgreSQL/Redis integration test, export their URLs and run `RUN_SERVICE_INTEGRATION=1 npm test`.
+Read [docs/deployment.md](docs/deployment.md) for environment variables, migration
+procedure and rollback. Read [docs/mainnet-migration.md](docs/mainnet-migration.md) for
+the migration record and [docs/audit-baseline.md](docs/audit-baseline.md) for the audit.
 
-Run `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, and `npm audit`. RPC tests use mocked responses; they do not prove live wallet or provider connectivity. `GET /v1/transactions/:signature` reports an observation only: `UNKNOWN` does not mean failure or expiration; processed or confirmed observations may roll back. Reconcile ambiguous signatures before retrying.
+## Safety properties the code enforces
+
+1. **Mainnet only.** `SOLANA_RPC_URL` is checked against the Mainnet genesis hash before
+   any balance, token, simulation or submission call. A mismatch fails closed.
+2. **Connecting a wallet is not authentication.** Sessions require a signed challenge;
+   only a SHA-256 hash of the session token is stored, and revocation deletes the row.
+3. **Exact amounts.** Token quantities are integers (`bigint` / `numeric(78,0)`) end to
+   end. There is no float arithmetic on financial quantities.
+4. **No blind retries.** A send is idempotency-guarded; an ambiguous send is recorded as
+   ambiguous and must be reconciled. Confirmation requires a definitive cluster report;
+   `submitted` is never displayed as success.
+5. **Simulation before broadcast.** A failing simulation terminalises the intent and
+   nothing is sent.
+6. **No fabricated data.** Unpriced tokens are reported as unpriced, unavailable
+   providers produce an error with a reference ID, and risk scores never claim safety.
+7. **Independent release gates.** A capability needs both its environment flag and a
+   complete release manifest entry (implemented, tests, security review, failure
+   handling, monitoring, approval). A flag alone cannot open a gate.
+
+## Local development
+
+Requires Node 22. PostgreSQL 16+ and Redis 7+ for the DB integration tests.
+
+```bash
+npm ci
+cp .env.example .env          # then fill in DATABASE_URL / REDIS_URL / AUTH_SESSION_SECRET
+npm run db:migrate --workspace @vyro/api
+npm run dev:api               # terminal 1
+npm run dev                   # terminal 2
+```
+
+Checks:
+
+```bash
+npm run lint
+npm run typecheck
+npm test                      # unit tests; DB integration tests skip unless enabled
+RUN_DB_INTEGRATION=1 DATABASE_URL=postgresql://… npm test   # + real PostgreSQL integration
+npm run build
+npm audit --audit-level=high
+```
+
+Tests use mocked RPC and market responses in isolated specs, clearly labelled as such.
+They verify control flow and safety invariants. **They are not evidence of live Mainnet
+execution**, and no test broadcasts a transaction.
 
 ## Release boundaries
 
-All Mainnet trading, launchpad, automation, AMM, limit-order and staking flags remain disabled and fail closed. No transaction submission or wallet signing exists, so transaction cluster verification before submission is not yet implemented. No contract has been built, audited or deployed. Independent audits, security review and explicit production approval are mandatory before financial operations are activated. See [release notes](docs/mainnet-migration.md).
+All trading, limit-order, sniper, copy-trading, launchpad, AMM and staking flags are
+disabled and fail closed. `GET /v1/capabilities` reports, per capability, exactly which
+release requirements are outstanding. Wallet signing exists only for (a) authentication
+messages and (b) a prepared swap the user explicitly reviews — and step (b) cannot reach
+the network while the trading gate is closed.

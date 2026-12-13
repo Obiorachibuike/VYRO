@@ -8,20 +8,29 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit",
-    "test": "vitest run src"
+    "test": "vitest run src",
+    "db:migrate": "tsx src/db/migrate.ts"
   },
   "dependencies": {
+    "@fastify/cookie": "^11.1.5",
+    "@fastify/cors": "^11.4.3",
     "@fastify/helmet": "^13.0.0",
     "@fastify/rate-limit": "^10.0.0",
+    "@jup-ag/api": "^6.0.48",
     "@solana/kit": "^8.6.0",
+    "bullmq": "^6.7.14",
+    "drizzle-orm": "^0.45.4",
     "fastify": "^5.0.0",
     "ioredis": "^5.11.1",
+    "jose": "^6.3.1",
     "pg": "^8.23.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "@types/pg": "^8.23.1",
+    "drizzle-kit": "^0.31.11",
+    "embedded-postgres": "^17.12.0-beta.19",
     "tsx": "^4.0.0",
     "typescript": "^5.7.0",
     "vitest": "^5.1.2"
