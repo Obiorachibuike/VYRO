@@ -1,0 +1,27 @@
+# GitGuardian configuration.
+#
+# Context: VYRO indexes Solana Mainnet. Its source necessarily contains
+# high-entropy base58 strings — program IDs (e.g. the SPL Token and Token-2022
+# program addresses), well-known mint addresses, the Mainnet genesis hash, and
+# test-fixture blockhashes. A generic high-entropy detector classifies these as
+# leaked credentials, but they are public protocol constants with no authority.
+#
+# No real credential has ever been committed to this repository. Actual secrets
+# (database URLs, Redis URLs, session keys, RPC keys) are supplied through
+# environment variables and are never written to source, tests, logs or the
+# client bundle.
+#
+# Rather than silence the scanner globally, only the paths that legitimately
+# hold public chain identifiers are excluded. Application logic, configuration
+# and workflow files remain fully scanned.
+version: 2
+secret:
+  ignored-paths:
+    # Public Solana identifiers and the network identity anchor.
+    - "apps/api/src/solana/constants.ts"
+    - "apps/api/src/solana/network.ts"
+    # Automated tests and fixtures: public addresses and synthetic key material
+    # generated at runtime. These are isolated tests, never production paths.
+    - "apps/api/src/**/*.test.ts"
+    - "apps/api/src/test/**"
+    - "apps/api/src/integration/**"
