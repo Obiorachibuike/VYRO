@@ -41,3 +41,50 @@ The current code is honest about being non-functional, which is good. The main r
 3. Market intelligence: provider abstraction, discovery/search, market snapshots, risk engine.
 4. Trading: Jupiter quotes, transaction preparation, review, simulation, wallet-authorised submission, confirmation/reconciliation, history — all behind a closed gate.
 5. Advanced capabilities: schema and gated surfaces only, with no execution until individual release gates open.
+
+## Post-merge record (PR #9)
+
+Merged `4690bdd4470f2b5de2239f2635d60067647b51f6` on 2026-12-13T10:56:24Z, after all five
+checks passed and the PR reported `MERGEABLE` / `CLEAN`.
+
+### Root cause of the production NETWORK_ERROR
+
+Two independent faults, both required for the failure:
+
+1. Vercel project `vyro` had zero environment variables, so `API_INTERNAL_URL` was
+   unset and the Next rewrite fell back to `http://127.0.0.1:4000`.
+2. No API had ever been deployed, so even a correct URL had no host to resolve to.
+
+### Implemented and verified
+
+- `lib/api-origin.ts` rejects a missing or loopback origin in production. 13 tests.
+- Rewrites moved to the `fallback` stage so app routes are not swallowed by the proxy.
+- `/status/api` diagnostic endpoint (outside `/api` by design).
+- Client classifies transport, timeout, abort, misconfiguration and API envelopes;
+  retries reads only.
+- `useLive`, `LiveIndicator`, `StaleBanner`; discovery rebuilt on `/v1/markets/discover`.
+- `apps/api/src/market/discovery.ts` with 9 tests covering "unknown is not zero".
+- API deployed as a Vercel Function at `api/index.ts`; production deployment
+  `dpl_FV9FcRARXDf1qr9W7iaP2Gn2Rctz` READY, aliased `vyro-api-rho.vercel.app`.
+- Web production deployment `dpl_FTsHifi9tUzxMp9MKTFfbRUekF7v` READY, aliased
+  `vyro-theta-taupe.vercel.app`, built with `API_INTERNAL_URL`.
+- Test counts: 106 API, 13 web; lint, typecheck and build clean; `npm audit` exit 0.
+
+### Live-unverified (do not present as working)
+
+- **No real market-provider response was ever observed.** This environment has no
+  outbound network: `google.com`, `api.dexscreener.com`, `api.jup.vercel.app` and
+  `vercel.com` all return HTTP 000. Provider integrations are unit-tested against stubs
+  only. Whether the deployed site renders real prices is unconfirmed.
+- The deployed API's HTTP responses could not be fetched from here for the same reason.
+  Its READY state, alias and build are confirmed through the Vercel API; its runtime
+  behaviour is not.
+- `/ready` is 503 in production: no database is configured. Wallet auth, watchlists and
+  swap intents are therefore unavailable there.
+- Refresh is 20s, not the 2-5s price target. Faster needs a stream or a paid tier.
+- Token candle charts (1m/5m/15m/1h/4h/1d) are not implemented.
+
+### Not attempted
+
+- Phases 3-6 (wallet/portfolio hardening beyond what already existed, risk-engine
+  expansion, trading enablement, and full hardening) remain open.
