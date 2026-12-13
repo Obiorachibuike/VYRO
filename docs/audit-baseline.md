@@ -41,3 +41,40 @@ The current code is honest about being non-functional, which is good. The main r
 3. Market intelligence: provider abstraction, discovery/search, market snapshots, risk engine.
 4. Trading: Jupiter quotes, transaction preparation, review, simulation, wallet-authorised submission, confirmation/reconciliation, history — all behind a closed gate.
 5. Advanced capabilities: schema and gated surfaces only, with no execution until individual release gates open.
+
+## Post-merge record (PR #10) — the 404
+
+Merged `979f37d9dc19c26431333785b3b2b327c898ba19` on 2026-12-13T20:31:37Z.
+
+### Cause
+
+The `vyro` web project had `buildCommand` and `installCommand` set to empty strings.
+Vercel reads an empty `buildCommand` as "no build step", so it skipped the install and
+`next build`, completed in 78 ms, and promoted an empty output to production. The
+deployment still reported `READY` and still received the production alias, which is why
+the symptom looked like a routing failure.
+
+This was an agent error: an earlier `update_project` call passed `""` intending
+"reset to default". Vercel stores the empty string verbatim.
+
+### Fix
+
+- Project settings restored to `rootDirectory: apps/web`,
+  `buildCommand: npm run build --workspace @vyro/web`, `installCommand: npm ci`.
+- Production deployment `dpl_Cji4vafgB3KFugwEDWD3mg9V3goL` from `979f37d`: READY,
+  `PROMOTED`, `lambdaRuntimeStats {"nodejs":2}`, `bundler turbopack`, alias assigned.
+- Build log confirms `Running "install" command: npm ci` then `next build`.
+- `apps/api` build config pins `lib` explicitly. The API's Vercel build had reported
+  `errors.ts(142,44): error TS2339: Property 'cause' does not exist on type 'AppError'`
+  which never reproduced locally; `lib` was inferred from `target` and the two toolchains
+  disagreed. The assignment now narrows through a typed view as well.
+- `docs/deployment-verification.md` records the checks that separate a working deployment
+  from a `READY` one.
+
+### Still unverified
+
+- **No HTTP request has been made to either deployment.** This environment has no
+  outbound network. `READY`, `PROMOTED`, the function list, the build log and the alias
+  assignment are all confirmed through the Vercel API; a 200 response from `/` is not.
+  This must be confirmed by a person or a runner with egress.
+- Live market-provider data remains unverified for the same reason.
