@@ -139,6 +139,10 @@ export class AppError extends Error {
     this.name = 'AppError';
     this.code = code;
     this.details = options?.details;
-    if (options?.cause !== undefined) this.cause = options.cause;
+    // `Error.cause` depends on the `es2022.error` lib being present. That lib is
+    // inferred from `target` here but resolved differently by the deployment
+    // toolchain, so assigning through a narrowed view keeps this file compiling
+    // under either resolution instead of failing a production build.
+    if (options?.cause !== undefined) (this as { cause?: unknown }).cause = options.cause;
   }
 }
