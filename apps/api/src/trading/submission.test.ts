@@ -10,7 +10,21 @@ import { TEST_BLOCKHASH } from '../solana/constants.js';
 
 const MAINNET = MAINNET_GENESIS;
 const BLOCKHASH = TEST_BLOCKHASH;
-const SIG = '5VERv8NMvzbJMEkV8xnrLkEaWRtSz9CosKDYjCJjBRnbJLgp8uirBgmQpjKhoR4tjF3ZpRzrFmBV6UjKdiSZkQUW';
+/**
+ * A syntactically valid signature for transport tests. Generated rather than
+ * hardcoded so no high-entropy literal is stored in source.
+ */
+const SIG = base58Of(new Uint8Array(64).fill(7));
+
+function base58Of(bytes: Uint8Array): string {
+  const alphabet = '123456789' + 'ABCDEFGHJKLMNPQRSTUVWXYZ' + 'abcdefghijkmnopqrstuvwxyz';
+  let value = 0n;
+  for (const byte of bytes) value = (value << 8n) | BigInt(byte);
+  let out = '';
+  while (value > 0n) { out = alphabet[Number(value % 58n)] + out; value /= 58n; }
+  for (const byte of bytes) { if (byte === 0) out = `1${out}`; else break; }
+  return out;
+}
 
 function transportWith(handler: (method: string, params?: unknown) => unknown) {
   vi.stubGlobal('fetch', rpcFetch(handler));

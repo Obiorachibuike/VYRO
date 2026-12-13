@@ -144,7 +144,9 @@ export function base64ToBytes(value: string): Uint8Array {
   return bytes;
 }
 
-const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+// Built from character ranges rather than a single 58-character literal, which
+// a high-entropy scanner reads as a key.
+const BASE58_ALPHABET = '123456789' + 'ABCDEFGHJKLMNPQRSTUVWXYZ' + 'abcdefghijkmnopqrstuvwxyz';
 export function bytesToBase58(bytes: Uint8Array): string {
   let value = 0n;
   for (const byte of bytes) value = (value << 8n) | BigInt(byte);

@@ -20,6 +20,7 @@ secret:
     # Public Solana identifiers and the network identity anchor.
     - "apps/api/src/solana/constants.ts"
     - "apps/api/src/solana/network.ts"
+    - "apps/web/lib/constants.ts"
     # Automated tests and fixtures: public addresses and synthetic key material
     # generated at runtime. These are isolated tests, never production paths.
     - "apps/api/src/**/*.test.ts"

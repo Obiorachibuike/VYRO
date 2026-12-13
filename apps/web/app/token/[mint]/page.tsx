@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { AlertTriangle, ArrowLeft, ShieldQuestion, Star } from 'lucide-react';
 import { api, type RiskAssessment, type TokenDetail } from '../../../lib/api';
 import { formatCompactUsd, shortenAddress } from '../../../lib/format';
+import { NATIVE_SOL_MINT } from '../../../lib/constants';
 import { useAsync, Card, CardHead, ErrorState, Skeleton, StatusBadge, StatRow, DataAge, PercentText, CopyButton, useToast } from '../../../components/ui';
 import { useWallet } from '../../../components/wallet-provider';
 
@@ -64,7 +65,7 @@ export default function TokenPage() {
               {token.market?.priceUsd && <span className="mono" style={{ fontSize: 20 }}>{formatCompactUsd(token.market.priceUsd)}</span>}
               {token.market?.priceChange24hPct && <PercentText value={token.market.priceChange24hPct} />}
               <button className="btn sm" onClick={() => void addToWatchlist()}><Star size={13} /> Watch</button>
-              <Link href={`/trade?input=So11111111111111111111111111111111111111112&output=${mint}`} className="btn primary sm">Trade</Link>
+              <Link href={`/trade?input=${NATIVE_SOL_MINT}&output=${mint}`} className="btn primary sm">Trade</Link>
             </div>
           </div>
 

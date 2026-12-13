@@ -7,8 +7,7 @@ import { useWallet } from './wallet-provider';
 import { Card, CardHead, ErrorState, Labeled, Skeleton, StatRow, StatusBadge, useToast } from './ui';
 import { STATUS_LABEL } from '../lib/format';
 
-const SOL_MINT = 'So11111111111111111111111111111111111111112';
-const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+import { NATIVE_SOL_MINT as SOL_MINT, USDC_MINT } from '../lib/constants';
 const PRESETS = [25, 50, 75, 100] as const;
 
 type Readiness = { trading: { enabled: boolean; missing: string[] }; blockers: string[] };

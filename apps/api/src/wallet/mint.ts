@@ -1,9 +1,10 @@
+import { METAPLEX_METADATA_PROGRAM } from '../solana/constants.js';
 import { address } from '@solana/kit';
 import { z } from 'zod';
 import { createMainnetRpc, verifyMainnet } from '../solana/network.js';
 import { TOKEN_2022_PROGRAM, TOKEN_PROGRAM } from './token-accounts.js';
 
-export const metadataAddress = 'metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s' as const;
+export const metadataAddress = METAPLEX_METADATA_PROGRAM;
 
 export type MintObservation = {
   mint: string;
