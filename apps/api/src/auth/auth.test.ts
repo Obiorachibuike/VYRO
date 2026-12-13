@@ -5,8 +5,9 @@ import { verifyWalletSignature } from './signature.js';
 import { createSessionSigner, hashSessionToken, parseCookieHeader } from './session.js';
 import { createAuthService, type AuthStore } from './service.js';
 import { makeWallet, signMessage } from '../test/helpers.js';
+import { TEST_WALLET_ADDRESS } from '../solana/constants.js';
 
-const wallet = '4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T';
+const wallet = TEST_WALLET_ADDRESS;
 
 /** Per-run signing key: no literal secret-shaped value belongs in source. */
 function testSigningKey(): string {

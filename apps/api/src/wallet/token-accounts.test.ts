@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { aggregateByMint, createTokenAccountsReader, TOKEN_2022_PROGRAM, TOKEN_PROGRAM } from './token-accounts.js';
 import { buildTestApp, rpcFetch, MAINNET_GENESIS } from '../test/helpers.js';
+import { NATIVE_SOL_MINT, USDC_MINT } from '../solana/constants.js';
 
 const owner = '11111111111111111111111111111111';
-const MINT_A = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
-const MINT_B = 'So11111111111111111111111111111111111111112';
+const MINT_A = USDC_MINT;
+const MINT_B = NATIVE_SOL_MINT;
 
 function tokenAccount(program: string, mint: string, amount: string, decimals: number, state = 'initialized', accountOwner = owner) {
   return {

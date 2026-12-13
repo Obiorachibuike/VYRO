@@ -1,6 +1,7 @@
 import type { MintObservation } from '../wallet/mint.js';
 import type { TokenMarket } from '../market/types.js';
 import type { HolderDistribution } from '../market/types.js';
+import { TOKEN_2022_PROGRAM } from '../solana/constants.js';
 
 export const ANALYZER_VERSION = '1.0.0';
 
@@ -88,7 +89,7 @@ export function assessToken(input: RiskInput): RiskAssessment {
         indicators.push({ code: `TOKEN_EXTENSION_${extension.toUpperCase()}`, severity: extension === 'permanentDelegate' || extension === 'transferHook' ? 'high' : 'medium', detail: `Token-2022 extension "${extension}" can alter transfer behaviour or account control.` });
       }
     }
-    if (mint.program === 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb' && mint.extensions.length === 0) {
+    if (mint.program === TOKEN_2022_PROGRAM && mint.extensions.length === 0) {
       indicators.push({ code: 'TOKEN_2022_NO_EXTENSIONS', severity: 'info', detail: 'Token-2022 mint with no extensions observed.' });
     }
   }

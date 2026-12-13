@@ -2,9 +2,10 @@ import { address } from '@solana/kit';
 import { z } from 'zod';
 import { createMainnetRpc, MAINNET_GENESIS, verifyMainnet } from '../solana/network.js';
 import { parseRawAmount } from '../solana/amounts.js';
+import { TOKEN_2022_PROGRAM, TOKEN_PROGRAM } from '../solana/constants.js';
 
-export const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA' as const;
-export const TOKEN_2022_PROGRAM = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb' as const;
+// Re-exported for existing callers; the canonical definitions live in solana/constants.
+export { TOKEN_PROGRAM, TOKEN_2022_PROGRAM };
 export const programs = [TOKEN_PROGRAM, TOKEN_2022_PROGRAM] as const;
 
 const parsed = z.object({

@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { assessToken, riskCategoryLabel } from './engine.js';
 import type { MintObservation } from '../wallet/mint.js';
 import type { HolderDistribution, TokenMarket } from '../market/types.js';
+import { TOKEN_2022_PROGRAM, TOKEN_PROGRAM, USDC_MINT } from '../solana/constants.js';
 
 const baseMint = (overrides: Partial<MintObservation> = {}): MintObservation => ({
-  mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
-  program: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
+  mint: USDC_MINT,
+  program: TOKEN_PROGRAM,
   decimals: 6,
   supply: '1000000000000',
   mintAuthority: null,
@@ -18,7 +19,7 @@ const baseMint = (overrides: Partial<MintObservation> = {}): MintObservation => 
 });
 
 const baseMarket = (overrides: Partial<TokenMarket> = {}): TokenMarket => ({
-  mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+  mint: USDC_MINT,
   name: 'Test', symbol: 'TST', priceUsd: '1', priceChange24hPct: '2', volume24hUsd: '100000',
   liquidityUsd: '250000', marketCapUsd: '1000000', holderCount: null, pairAddress: 'p', dexId: 'raydium',
   observedAt: new Date().toISOString(), freshness: 'fresh', provider: 'dexscreener',
@@ -49,7 +50,7 @@ describe('token risk engine', () => {
 
   it('flags freeze authority, missing metadata and extension hazards', () => {
     const assessment = assessToken({
-      mint: baseMint({ freezeAuthority: 'authority', metadata: null, program: 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb', extensions: ['permanentDelegate', 'transferHook'] }),
+      mint: baseMint({ freezeAuthority: 'authority', metadata: null, program: TOKEN_2022_PROGRAM, extensions: ['permanentDelegate', 'transferHook'] }),
       market: baseMarket(),
       holders: holders('3'),
       knownMalicious: false,

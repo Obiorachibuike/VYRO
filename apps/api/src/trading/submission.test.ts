@@ -2,11 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { createSubmissionTransport, type SubmissionTransport } from './submission.js';
 import { rpcFetch } from '../test/helpers.js';
 import { GenesisMismatchError, MAINNET_GENESIS } from '../solana/network.js';
+import { NATIVE_SOL_MINT, USDC_MINT } from '../solana/constants.js';
+import { TEST_WALLET_ADDRESS } from '../solana/constants.js';
+import { TEST_BLOCKHASH } from '../solana/constants.js';
 
 /* ------------------------------------------------------------------ transport */
 
 const MAINNET = MAINNET_GENESIS;
-const BLOCKHASH = 'EkSnNWid2cvwEVnVx9aBqawnmiCNiDgp3gUdkDPTKN1N';
+const BLOCKHASH = TEST_BLOCKHASH;
 const SIG = '5VERv8NMvzbJMEkV8xnrLkEaWRtSz9CosKDYjCJjBRnbJLgp8uirBgmQpjKhoR4tjF3ZpRzrFmBV6UjKdiSZkQUW';
 
 function transportWith(handler: (method: string, params?: unknown) => unknown) {
@@ -135,14 +138,14 @@ describe('submission safety contract', () => {
       send: async () => { sent += 1; return 'never'; },
       statusOf: async () => ({ commitment: null, slot: null, err: null }),
     };
-    const WALLET = '4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T';
+    const WALLET = TEST_WALLET_ADDRESS;
     const { db, cache, updates } = makeService({
       row: {
         id: '11111111-1111-4111-8111-111111111111',
         status: 'wallet_submitting',
         walletAddress: WALLET,
-        inputMint: 'So11111111111111111111111111111111111111112',
-        outputMint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+        inputMint: NATIVE_SOL_MINT,
+        outputMint: USDC_MINT,
         amountIn: '1000',
         slippageBps: 50,
         quoteProvider: 'jupiter',

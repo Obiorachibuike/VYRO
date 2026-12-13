@@ -12,11 +12,13 @@ import { decodePreparedTransaction } from '../trading/transaction.js';
 import { applySlippage } from '../solana/amounts.js';
 import type { Cache } from '../db/redis.js';
 import { loadConfig } from '../config.js';
+import { COMPUTE_BUDGET_PROGRAM, NATIVE_SOL_MINT, USDC_MINT } from '../solana/constants.js';
+import { TEST_BLOCKHASH } from '../solana/constants.js';
 
 const enabled = (process.env.RUN_DB_INTEGRATION === '1' || process.env.RUN_SERVICE_INTEGRATION === '1') && Boolean(process.env.DATABASE_URL);
-const SOL = 'So11111111111111111111111111111111111111112';
-const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
-const BLOCKHASH = 'EkSnNWid2cvwEVnVx9aBqawnmiCNiDgp3gUdkDPTKN1N';
+const SOL = NATIVE_SOL_MINT;
+const USDC = USDC_MINT;
+const BLOCKHASH = TEST_BLOCKHASH;
 // Generated per run: the value is irrelevant, but a literal secret-shaped string
 // in source would be flagged by credential scanners and could be copied by mistake.
 const SECRET = randomBytes(32).toString('hex');
@@ -41,7 +43,7 @@ function compiledSwap(feePayer: string, data?: number[]) {
   nonce += 1;
   const payload = data ?? [1, 2, 3, nonce % 256, Math.floor(nonce / 256) % 256, Math.floor(Math.random() * 256)];
   const message = appendTransactionMessageInstruction(
-    { programAddress: address('ComputeBudget111111111111111111111111111111'), data: new Uint8Array(payload) },
+    { programAddress: address(COMPUTE_BUDGET_PROGRAM), data: new Uint8Array(payload) },
     setTransactionMessageLifetimeUsingBlockhash(
       { blockhash: BLOCKHASH as never, lastValidBlockHeight: 500n },
       setTransactionMessageFeePayer(address(feePayer), createTransactionMessage({ version: 0 })),

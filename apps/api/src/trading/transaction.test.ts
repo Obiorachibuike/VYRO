@@ -4,16 +4,19 @@ import {
   getBase64EncodedWireTransaction, setTransactionMessageFeePayer, setTransactionMessageLifetimeUsingBlockhash,
 } from '@solana/kit';
 import { decodePreparedTransaction, readSignedTransaction, TransactionDecodeError } from './transaction.js';
+import { COMPUTE_BUDGET_PROGRAM, USDC_MINT } from '../solana/constants.js';
+import { TEST_WALLET_ADDRESS } from '../solana/constants.js';
+import { TEST_BLOCKHASH } from '../solana/constants.js';
 
-const feePayer = address('4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T');
-const BLOCKHASH = 'EkSnNWid2cvwEVnVx9aBqawnmiCNiDgp3gUdkDPTKN1N';
+const feePayer = address(TEST_WALLET_ADDRESS);
+const BLOCKHASH = TEST_BLOCKHASH;
 
 function buildUnsigned(options: { signers?: string[] } = {}) {
   const message = appendTransactionMessageInstruction(
     {
-      programAddress: address('ComputeBudget111111111111111111111111111111'),
+      programAddress: address(COMPUTE_BUDGET_PROGRAM),
       data: new Uint8Array([1, 2, 3, 4]),
-      accounts: [feePayer, address('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v')].map((key, index) => ({ address: key, role: index === 0 ? 3 as const : 1 as const })),
+      accounts: [feePayer, address(USDC_MINT)].map((key, index) => ({ address: key, role: index === 0 ? 3 as const : 1 as const })),
     },
     setTransactionMessageLifetimeUsingBlockhash(
       { blockhash: BLOCKHASH as never, lastValidBlockHeight: 300n },
@@ -36,9 +39,9 @@ describe('prepared transaction inspection', () => {
     expect(decoded.lastValidBlockHeight).toBeNull();
     expect(decoded.fingerprint).toMatch(/^[0-9a-f]{64}$/);
     expect(decoded.instructions).toHaveLength(1);
-    expect(decoded.instructions[0].program).toBe('ComputeBudget111111111111111111111111111111');
+    expect(decoded.instructions[0].program).toBe(COMPUTE_BUDGET_PROGRAM);
     expect(decoded.instructions[0].dataLength).toBe(4);
-    expect(decoded.instructions[0].accountKeys).toContain('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v');
+    expect(decoded.instructions[0].accountKeys).toContain(USDC_MINT);
   });
 
   it('produces a different fingerprint when the message changes', () => {
@@ -48,7 +51,7 @@ describe('prepared transaction inspection', () => {
     expect(first.fingerprint).toBe(second.fingerprint);
 
     const different = appendTransactionMessageInstruction(
-      { programAddress: address('ComputeBudget111111111111111111111111111111'), data: new Uint8Array([9]) },
+      { programAddress: address(COMPUTE_BUDGET_PROGRAM), data: new Uint8Array([9]) },
       setTransactionMessageLifetimeUsingBlockhash({ blockhash: BLOCKHASH as never, lastValidBlockHeight: 300n }, setTransactionMessageFeePayer(feePayer, createTransactionMessage({ version: 0 }))),
     );
     const compiled = compileTransaction(different);

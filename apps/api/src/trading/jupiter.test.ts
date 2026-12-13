@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { createJupiterClient } from './jupiter.js';
 import { jsonFetch } from '../test/helpers.js';
+import { NATIVE_SOL_MINT, USDC_MINT } from '../solana/constants.js';
 
-const INPUT = 'So11111111111111111111111111111111111111112';
-const OUTPUT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+const INPUT = NATIVE_SOL_MINT;
+const OUTPUT = USDC_MINT;
 
 function quote(overrides: Record<string, unknown> = {}) {
   return {
@@ -23,7 +24,7 @@ describe('Jupiter quote validation', () => {
 
   it('rejects mismatched mints, amounts and unsafe thresholds', async () => {
     const cases: { body: unknown; reason: string }[] = [
-      { body: quote({ outputMint: 'So11111111111111111111111111111111111111112' }), reason: 'mint' },
+      { body: quote({ outputMint: NATIVE_SOL_MINT }), reason: 'mint' },
       { body: quote({ inAmount: '999' }), reason: 'amount' },
       { body: quote({ otherAmountThreshold: '145000001' }), reason: 'threshold_exceeds_quote' },
       { body: quote({ otherAmountThreshold: '1' }), reason: 'slippage' },

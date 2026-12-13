@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { DEFAULT_MAINNET_RPC } from './solana/network.js';
 import { validateReleaseControls } from './release/controls.js';
+import { NATIVE_SOL_MINT } from './solana/constants.js';
 
 const serviceUrl = (protocols: string[]) => z.string().refine(value => {
   try { const url = new URL(value); return protocols.includes(url.protocol) && Boolean(url.hostname); } catch { return false; }
@@ -38,7 +39,7 @@ const schema = z.object({
   RPC_MAX_SLOT_LAG: z.coerce.number().int().min(10).max(100_000).default(512),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   /** Address of the SOL pseudo-mint used by Jupiter routing. */
-  NATIVE_SOL_MINT: z.string().default('So11111111111111111111111111111111111111112'),
+  NATIVE_SOL_MINT: z.string().default(NATIVE_SOL_MINT),
 });
 
 export type Config = z.infer<typeof schema>;

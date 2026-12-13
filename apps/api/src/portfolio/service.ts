@@ -8,6 +8,7 @@ import { aggregateByMint, type TokenAccountsReader } from '../wallet/token-accou
 import { formatRawAmount, valueUsd } from '../solana/amounts.js';
 import type { MarketRegistry } from '../market/registry.js';
 import type { MintReader } from '../wallet/mint.js';
+import { NATIVE_SOL_MINT } from '../solana/constants.js';
 
 export type PositionValuation =
   | { mint: string; program: string; rawAmount: string; decimals: number; uiAmount: string; name: string | null; symbol: string | null; valueStatus: 'valued'; priceUsd: string; valueUsd: string; priceObservedAt: string; priceProvider: string }
@@ -36,7 +37,7 @@ export type PortfolioDependencies = {
   now?: () => Date;
 };
 
-const NATIVE_SOL = 'So11111111111111111111111111111111111111112';
+const NATIVE_SOL = NATIVE_SOL_MINT;
 
 /**
  * Portfolio assembly.

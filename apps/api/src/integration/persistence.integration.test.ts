@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import { createDatabase, runMigrations } from '../db/client.js';
 import { schema } from '../db/client.js';
 import { swapIntents, users, wallets, watchlistItems, watchlists } from '../db/schema.js';
+import { NATIVE_SOL_MINT, USDC_MINT } from '../solana/constants.js';
 
 const enabled = (process.env.RUN_DB_INTEGRATION === '1' || process.env.RUN_SERVICE_INTEGRATION === '1');
 const url = process.env.DATABASE_URL;
@@ -42,7 +43,7 @@ describe.skipIf(!enabled || !url)('PostgreSQL persistence', () => {
 
       // Children are removed with the parent.
       const [list] = await db.db.insert(watchlists).values({ userId: user.id, name: 'Default' }).returning({ id: watchlists.id });
-      await db.db.insert(watchlistItems).values({ watchlistId: list.id, mint: 'So11111111111111111111111111111111111111112' });
+      await db.db.insert(watchlistItems).values({ watchlistId: list.id, mint: NATIVE_SOL_MINT });
       await db.db.delete(users).where(sql`${users.id} = ${user.id}`);
       const remaining = await db.db.select().from(watchlistItems).where(sql`${watchlistItems.watchlistId} = ${list.id}`);
       expect(remaining).toEqual([]);
@@ -57,8 +58,8 @@ describe.skipIf(!enabled || !url)('PostgreSQL persistence', () => {
       const huge = '1' + '0'.repeat(40);
       const [row] = await db.db.insert(swapIntents).values({
         walletAddress: 'wallet-precision',
-        inputMint: 'So11111111111111111111111111111111111111112',
-        outputMint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+        inputMint: NATIVE_SOL_MINT,
+        outputMint: USDC_MINT,
         amountIn: huge,
         slippageBps: 50,
         status: 'quoted',
