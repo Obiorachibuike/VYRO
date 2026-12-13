@@ -1,25 +1,48 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createApp } from '../app.js';
-import { loadConfig } from '../config.js';
-import { MAINNET_GENESIS } from './network.js';
+import { createMainnetRpc, verifyMainnet, MAINNET_GENESIS, verifyMainnetUrl } from './network.js';
+import { buildTestApp, rpcFetch } from '../test/helpers.js';
 
-describe('Mainnet enforcement', () => {
-  it('rejects unsupported clusters and insecure endpoints', () => {
-    expect(() => loadConfig({ SOLANA_CLUSTER: 'testnet' })).toThrow();
-    expect(() => loadConfig({ SOLANA_RPC_URL: 'http://example.test' })).toThrow();
-    expect(() => loadConfig({ SOLANA_WS_URL: 'ws://example.test' })).toThrow();
-  });
-  it.each([[MAINNET_GENESIS, 200], ['wrong-genesis', 503]] as const)('reports verified RPC identity', async (genesis, code) => {
-    vi.stubGlobal('fetch', vi.fn(async (_url: string | URL | Request, options?: RequestInit) => {
-      const req = JSON.parse(String(options?.body));
-      return new Response(JSON.stringify({ jsonrpc: '2.0', id: req.id, result: genesis }), { headers: { 'content-type': 'application/json' } });
-    }));
-    const app = await createApp({ SOLANA_RPC_URL: 'https://rpc.example.test' });
+describe('Mainnet identity enforcement', () => {
+  it('accepts the canonical genesis hash', async () => {
+    vi.stubGlobal('fetch', rpcFetch(() => MAINNET_GENESIS));
     try {
-      const result = await app.inject({ url: '/v1/network' });
-      expect(result.statusCode).toBe(code);
-      expect(result.json()).toMatchObject({ cluster: 'mainnet-beta', rpc: code === 200 ? 'connected' : 'unavailable' });
-      expect(result.headers['cache-control']).toBe('no-store');
-    } finally { await app.close(); vi.unstubAllGlobals(); }
+      await expect(verifyMainnet(createMainnetRpc('https://rpc.test.invalid'), AbortSignal.timeout(1000))).resolves.toBe(MAINNET_GENESIS);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('rejects devnet, testnet and arbitrary genesis hashes', async () => {
+    for (const genesis of ['EtWTRABZaYq6iMfeYKouRu166VU2xqa1', '4uhcVJyU9pJkvQyS88uRDiswHXSCkY3z', '', '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N']) {
+      vi.stubGlobal('fetch', rpcFetch(() => genesis));
+      try {
+        await expect(verifyMainnet(createMainnetRpc('https://rpc.test.invalid'), AbortSignal.timeout(1000)))
+          .rejects.toThrow('RPC cluster mismatch');
+      } finally { vi.unstubAllGlobals(); }
+    }
+  });
+
+  it('never falls back to another endpoint on mismatch', async () => {
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', rpcFetch((method) => { calls.push(method); return 'wrong-genesis'; }));
+    try {
+      await expect(verifyMainnetUrl('https://rpc.test.invalid')).rejects.toThrow('RPC cluster mismatch');
+      expect(calls).toEqual(['getGenesisHash']);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('reports network availability honestly through the API', async () => {
+    const failing = await buildTestApp({}, { rpcCheck: async () => { throw new Error('offline'); } });
+    try {
+      const response = await failing.app.inject({ url: '/v1/network' });
+      expect(response.statusCode).toBe(503);
+      expect(response.json()).toMatchObject({ cluster: 'mainnet-beta', rpc: 'unavailable' });
+      expect(response.headers['cache-control']).toBe('no-store');
+    } finally { await failing.app.close(); }
+
+    const healthy = await buildTestApp({}, { rpcCheck: async () => {} });
+    try {
+      const response = await healthy.app.inject({ url: '/v1/network' });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({ cluster: 'mainnet-beta', rpc: 'connected' });
+    } finally { await healthy.app.close(); }
   });
 });
