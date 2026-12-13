@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { createChallenge, buildChallengeMessage, nonceFromMessage, challengeRequest, verifyRequest } from './challenge.js';
 import { verifyWalletSignature } from './signature.js';
@@ -6,6 +7,11 @@ import { createAuthService, type AuthStore } from './service.js';
 import { makeWallet, signMessage } from '../test/helpers.js';
 
 const wallet = '4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T';
+
+/** Per-run signing key: no literal secret-shaped value belongs in source. */
+function testSigningKey(): string {
+  return randomBytes(32).toString('hex');
+}
 
 describe('sign-in challenges', () => {
   it('renders a deterministic SIWS-style message', () => {
