@@ -78,6 +78,14 @@ export default async function handler(request: VercelRequest, response: VercelRe
   const method = (request.method ?? 'GET').toUpperCase();
   const hasBody = method !== 'GET' && method !== 'HEAD';
 
+  // The function is mounted at `/api`, so the platform delivers `/api/health`
+  // for a route declared as `/health`. Strip exactly one mount prefix; a mint
+  // or path segment that merely starts with those letters is left alone.
+  const rawUrl = request.url ?? '/';
+  const url = rawUrl === '/api' || rawUrl.startsWith('/api/')
+    ? (rawUrl.slice(4) || '/')
+    : rawUrl;
+
   // Only forward headers that influence behaviour. Authorization and cookies are
   // included; hop-by-hop headers are not.
   const headers: Record<string, string> = {};
@@ -88,7 +96,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
 
   const injected = await built.app.inject({
     method: method as 'GET',
-    url: request.url ?? '/',
+    url,
     headers,
     payload: hasBody ? (normalizedBody(request) as object | string | undefined) : undefined,
   });
