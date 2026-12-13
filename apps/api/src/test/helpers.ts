@@ -12,7 +12,7 @@ import { FakeRedisClient } from './fake-redis.js';
  * fixtures use `*.test.invalid` hosts and synthetic payloads; nothing here can
  * be reached from a production code path.
  */
-export { MAINNET_GENESIS } from "../solana/network.js";
+export { MAINNET_GENESIS } from '../solana/network.js';
 export const TEST_RPC = 'https://rpc.test.invalid';
 
 export type TestWallet = { wallet: string; privateKey: KeyObject };

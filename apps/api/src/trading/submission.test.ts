@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createSubmissionTransport, type SubmissionTransport } from './submission.js';
 import { rpcFetch } from '../test/helpers.js';
-import { GenesisMismatchError } from '../solana/network.js';
+import { GenesisMismatchError, MAINNET_GENESIS } from '../solana/network.js';
 
 /* ------------------------------------------------------------------ transport */
 
