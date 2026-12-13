@@ -4,7 +4,7 @@ import {
   address, appendTransactionMessageInstruction, compileTransaction, createTransactionMessage,
   getBase64EncodedWireTransaction, getTransactionDecoder, setTransactionMessageFeePayer, setTransactionMessageLifetimeUsingBlockhash,
 } from '@solana/kit';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { buildDatabaseApp, jsonFetch, makeWallet, signMessage } from '../test/helpers.js';
 import { createJupiterClient } from '../trading/jupiter.js';
 import { createTradingService } from '../trading/service.js';
@@ -17,7 +17,9 @@ const enabled = (process.env.RUN_DB_INTEGRATION === '1' || process.env.RUN_SERVI
 const SOL = 'So11111111111111111111111111111111111111112';
 const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 const BLOCKHASH = 'EkSnNWid2cvwEVnVx9aBqawnmiCNiDgp3gUdkDPTKN1N';
-const SECRET = 'runtime-generated-test-secret';
+// Generated per run: the value is irrelevant, but a literal secret-shaped string
+// in source would be flagged by credential scanners and could be copied by mistake.
+const SECRET = randomBytes(32).toString('hex');
 
 function memoryCache(): Cache & { entries: Map<string, unknown> } {
   const entries = new Map<string, unknown>();

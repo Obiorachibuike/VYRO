@@ -1,4 +1,4 @@
-import { generateKeyPairSync, sign as edSign, type KeyObject } from 'node:crypto';
+import { generateKeyPairSync, randomBytes, sign as edSign, type KeyObject } from 'node:crypto';
 import { getAddressDecoder } from '@solana/kit';
 import { buildApp, type AppDependencies, type BuiltApp } from '../app.js';
 import { createDatabase, runMigrations, type DatabaseHandle } from '../db/client.js';
@@ -103,7 +103,7 @@ export async function buildDatabaseApp(env: NodeJS.ProcessEnv = {}, deps: AppDep
       NODE_ENV: 'test',
       SOLANA_RPC_URL: TEST_RPC,
       LOG_LEVEL: 'silent',
-      AUTH_SESSION_SECRET: 'runtime-generated-test-secret',
+      AUTH_SESSION_SECRET: randomBytes(32).toString('hex'),
       DATABASE_URL: url,
       ...env,
     },
