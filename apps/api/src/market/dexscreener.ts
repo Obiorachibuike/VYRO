@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { AppError } from '../errors.js';
-import type { HolderDistribution, MarketProvider, TokenMarket, TokenSearchResult, TrendingToken } from './types.js';
+import type { Changes, HolderDistribution, MarketProvider, TokenMarket, TokenSearchResult, TradeCounts, TrendingToken, Volumes } from './types.js';
 
 const pair = z.object({
   chainId: z.string(),
@@ -9,9 +9,19 @@ const pair = z.object({
   pairAddress: z.string().optional(),
   baseToken: z.object({ address: z.string(), name: z.string().optional(), symbol: z.string().optional() }),
   priceUsd: z.string().optional(),
-  txns: z.object({ h24: z.object({ buys: z.number(), sells: z.number() }).optional() }).optional(),
-  volume: z.object({ h24: z.number().optional() }).optional(),
-  priceChange: z.object({ h24: z.number().optional() }).optional(),
+  info: z.object({ imageUrl: z.string().optional() }).optional(),
+  txns: z.object({
+    m5: z.object({ buys: z.number(), sells: z.number() }).optional(),
+    h1: z.object({ buys: z.number(), sells: z.number() }).optional(),
+    h6: z.object({ buys: z.number(), sells: z.number() }).optional(),
+    h24: z.object({ buys: z.number(), sells: z.number() }).optional(),
+  }).optional(),
+  volume: z.object({
+    m5: z.number().optional(), h1: z.number().optional(), h6: z.number().optional(), h24: z.number().optional(),
+  }).optional(),
+  priceChange: z.object({
+    m5: z.number().optional(), h1: z.number().optional(), h6: z.number().optional(), h24: z.number().optional(),
+  }).optional(),
   liquidity: z.object({ usd: z.number().optional(), base: z.number().optional(), quote: z.number().optional() }).optional(),
   fdv: z.number().optional(),
   marketCap: z.number().optional(),
@@ -78,16 +88,47 @@ export function createDexScreenerProvider(options: DexScreenerOptions): MarketPr
     return present.reduce((total, value) => total + value, 0);
   }
 
+  const num = (value: number | undefined): string | null => (value === undefined ? null : String(value));
+
+  const changesOf = (item: z.infer<typeof pair>): Changes => ({
+    m5Pct: num(item.priceChange?.m5),
+    h1Pct: num(item.priceChange?.h1),
+    h6Pct: num(item.priceChange?.h6),
+    h24Pct: num(item.priceChange?.h24),
+  });
+
+  const volumesOf = (item: z.infer<typeof pair>): Volumes => ({
+    m5Usd: num(item.volume?.m5),
+    h1Usd: num(item.volume?.h1),
+    h6Usd: num(item.volume?.h6),
+    h24Usd: num(item.volume?.h24),
+  });
+
+  const txnsOf = (item: z.infer<typeof pair>): TradeCounts | null => {
+    const h24 = item.txns?.h24;
+    return h24 ? { buys: h24.buys, sells: h24.sells } : null;
+  };
+
   function mapPair(item: z.infer<typeof pair>): TokenSearchResult {
+    const pairAgeSeconds = item.pairCreatedAt ? Math.max(0, Math.floor((now() - item.pairCreatedAt) / 1000)) : null;
     return {
       mint: item.baseToken.address,
       name: item.baseToken.name ?? null,
       symbol: item.baseToken.symbol ?? null,
+      imageUrl: item.info?.imageUrl ?? null,
       liquidityUsd: item.liquidity?.usd !== undefined ? String(item.liquidity.usd) : null,
-      volume24hUsd: item.volume?.h24 !== undefined ? String(item.volume.h24) : null,
+      volume24hUsd: num(item.volume?.h24),
       priceUsd: item.priceUsd ?? null,
-      priceChange24hPct: item.priceChange?.h24 !== undefined ? String(item.priceChange.h24) : null,
-      ageDays: item.pairCreatedAt ? Math.max(0, Math.floor((now() - item.pairCreatedAt) / 86_400_000)) : null,
+      priceChange24hPct: num(item.priceChange?.h24),
+      marketCapUsd: num(item.marketCap),
+      fdvUsd: num(item.fdv),
+      ageDays: pairAgeSeconds === null ? null : Math.floor(pairAgeSeconds / 86_400),
+      pairAgeSeconds,
+      changes: changesOf(item),
+      volumes: volumesOf(item),
+      txns24h: txnsOf(item),
+      dexId: item.dexId ?? null,
+      observedAt: observedAt(),
       provider: 'dexscreener',
     };
   }
@@ -122,7 +163,7 @@ export function createDexScreenerProvider(options: DexScreenerOptions): MarketPr
       // DEX Screener's paid "trending" flags are not available on the public
       // API. The documented public token-boosts list is used instead and each
       // candidate is resolved to real pair data; nothing is synthesised.
-      const boosts = z.array(z.object({ chainId: z.string(), tokenAddress: z.string() }))
+      const boosts = z.array(z.object({ chainId: z.string(), tokenAddress: z.string(), icon: z.string().optional() }))
         .safeParse(await request('/token-boosts/latest/v1'));
       const mints = boosts.success
         ? [...new Set(boosts.data.filter(boost => boost.chainId === 'solana').map(boost => boost.tokenAddress))].slice(0, 12)
@@ -138,7 +179,7 @@ export function createDexScreenerProvider(options: DexScreenerOptions): MarketPr
       return out;
     },
     async latest(limit) {
-      const boosts = z.array(z.object({ chainId: z.string(), tokenAddress: z.string() }))
+      const boosts = z.array(z.object({ chainId: z.string(), tokenAddress: z.string(), icon: z.string().optional() }))
         .safeParse(await request('/token-boosts/latest/v1'));
       const mints = boosts.success
         ? [...new Set(boosts.data.filter(boost => boost.chainId === 'solana').map(boost => boost.tokenAddress))].slice(0, 25)
@@ -158,18 +199,26 @@ export function createDexScreenerProvider(options: DexScreenerOptions): MarketPr
       if (pairs.length === 0) return null;
       const best = pairs.sort((a, b) => (b.liquidity?.usd ?? 0) - (a.liquidity?.usd ?? 0))[0];
       const price = priceFromPairs(pairs);
+      const pairAgeSeconds = best.pairCreatedAt ? Math.max(0, Math.floor((now() - best.pairCreatedAt) / 1000)) : null;
       const market: TokenMarket = {
         mint,
         name: best.baseToken.name ?? null,
         symbol: best.baseToken.symbol ?? null,
+        imageUrl: best.info?.imageUrl ?? null,
         priceUsd: price !== null ? String(price) : null,
-        priceChange24hPct: best.priceChange?.h24 !== undefined ? String(best.priceChange.h24) : null,
+        priceChange24hPct: num(best.priceChange?.h24),
         volume24hUsd: sumNumbers(pairs.map(p => p.volume?.h24))?.toString() ?? null,
         liquidityUsd: sumNumbers(pairs.map(p => p.liquidity?.usd))?.toString() ?? null,
-        marketCapUsd: best.marketCap?.toString() ?? best.fdv?.toString() ?? null,
+        marketCapUsd: num(best.marketCap),
+        fdvUsd: num(best.fdv),
         holderCount: null,
         pairAddress: best.pairAddress ?? null,
         dexId: best.dexId ?? null,
+        pairCreatedAt: best.pairCreatedAt ? new Date(best.pairCreatedAt).toISOString() : null,
+        pairAgeSeconds,
+        changes: changesOf(best),
+        volumes: volumesOf(best),
+        txns24h: txnsOf(best),
         observedAt: observedAt(),
         freshness: freshnessFor(best.pairCreatedAt),
         provider: 'dexscreener',

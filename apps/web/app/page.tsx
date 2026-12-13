@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { ArrowRight, Activity, ShieldAlert, Server, Database, Radio } from 'lucide-react';
 import { api, type Capabilities, type MarketToken, type Portfolio, type Readiness } from '../lib/api';
 import { formatCompactUsd, shortenAddress } from '../lib/format';
-import { useAsync, Card, CardHead, ErrorState, Skeleton, StatusBadge, Metric, DataAge, EmptyState } from '../components/ui';
+import { useAsync, useLive, Card, CardHead, ErrorState, Skeleton, StatusBadge, Metric, DataAge, EmptyState, LiveIndicator, StaleBanner } from '../components/ui';
 import { PageHeader, RequireWallet } from '../components/page-kit';
 import { useWallet } from '../components/wallet-provider';
 
@@ -21,7 +21,10 @@ export default function OverviewPage() {
     if (isPayloadError(error) && error.status === 503 && error.payload) return error.payload as Readiness;
     throw error;
   }), []);
-  const trending = useAsync<{ tokens: MarketToken[]; provider: string; observedAt: string; notes: string[] }>(() => api.get('/v1/markets/trending'), []);
+  // Trending and discovery refresh on a 20s cadence: fast enough to feel live,
+  // slow enough to stay well inside provider rate limits (the server caches too).
+  const trending = useLive<{ tokens: MarketToken[]; provider: string; observedAt: string; notes: string[] }>(
+    () => api.get('/v1/markets/trending'), [], { intervalMs: 20_000 });
   const portfolio = useAsync<Portfolio>(
     () => wallet.address ? api.get(`/v1/wallets/${wallet.address}/portfolio`) : Promise.reject(null),
     [wallet.address],
@@ -33,9 +36,18 @@ export default function OverviewPage() {
     <>
       <PageHeader
         title="Overview"
-        subtitle="A single view of Mainnet state, service health and release gates. Every number below is either read from the chain, from a labelled market provider, or explicitly reported as unavailable."
-        action={<Link href="/discover" className="btn primary">Explore markets <ArrowRight size={14} /></Link>}
+        subtitle="Live Mainnet market activity, service health and release gates. Market data loads without a wallet and keeps working when wallet connectivity does not. Every number is either read from the chain, read from a labelled market provider, or explicitly reported as unavailable."
+        action={
+          <div className="row" style={{ gap: 12, alignItems: 'center' }}>
+            <LiveIndicator state={trending.liveState} lastUpdatedAt={trending.lastSuccessAt} />
+            <Link href="/discover" className="btn primary">Explore markets <ArrowRight size={14} /></Link>
+          </div>
+        }
       />
+
+      {trending.stale && (
+        <StaleBanner lastUpdatedAt={trending.lastSuccessAt} error={trending.lastError} onRetry={() => void trending.refresh()} />
+      )}
 
       <div className="grid cols-4" style={{ marginBottom: 16 }}>
         <Metric
@@ -58,7 +70,9 @@ export default function OverviewPage() {
         <Metric
           label="Market observations"
           value={trending.state.status === 'success' ? trending.state.data.tokens.length : '—'}
-          hint={trending.state.status === 'success' ? <>Provider {trending.state.data.provider} · <DataAge iso={trending.state.data.observedAt} /></> : 'Reading providers…'}
+          hint={trending.state.status === 'success'
+            ? <>Provider {trending.state.data.provider} · <DataAge iso={trending.state.data.observedAt} staleAfterSeconds={45} /></>
+            : 'Reading providers…'}
         />
       </div>
 
@@ -68,10 +82,15 @@ export default function OverviewPage() {
             kicker="MARKET"
             title="Trending on Mainnet"
             subtitle="Ranked token activity reported by the configured market provider."
-            action={<Link href="/discover" className="btn ghost sm">All markets</Link>}
+            action={
+              <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+                <LiveIndicator state={trending.liveState} lastUpdatedAt={trending.lastSuccessAt} />
+                <Link href="/discover" className="btn ghost sm">All markets</Link>
+              </div>
+            }
           />
           {trending.state.status === 'loading' && <Skeleton rows={5} />}
-          {trending.state.status === 'error' && <ErrorState error={trending.state.error} onRetry={trending.reload} />}
+          {trending.state.status === 'error' && <ErrorState error={trending.state.error} onRetry={() => void trending.reload()} />}
           {trending.state.status === 'success' && (trending.state.data.tokens.length === 0
             ? <EmptyState title="No trending tokens reported" description="The market provider returned no eligible Mainnet tokens. This is an upstream empty result, not a VYRO failure." />
             : (

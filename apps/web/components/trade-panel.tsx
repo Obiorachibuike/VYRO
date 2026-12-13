@@ -149,7 +149,17 @@ export function TradePanel({ initialInput, initialOutput }: { initialInput?: str
       }
     } catch (error) {
       setFailure(error as ApiRequestError);
-      toast.push({ tone: 'bad', title: 'Submission outcome unknown', body: 'Reconcile before retrying. A transaction may have reached the cluster.' });
+      const ui = error as ApiRequestError;
+      // A transport failure after a signature exists is genuinely ambiguous: the
+      // request may have reached the API, which may have reached the cluster.
+      const definitelyNotSent = ui.status === 0 && !intent.submittedSignature;
+      toast.push({
+        tone: 'bad',
+        title: definitelyNotSent ? 'Could not reach the API' : 'Submission outcome unknown',
+        body: definitelyNotSent
+          ? 'The request never reached the server, so no transaction was broadcast. Retry when the connection recovers.'
+          : 'A transaction may have reached the cluster. Reconcile before retrying.',
+      });
     } finally {
       setBusy(null);
     }

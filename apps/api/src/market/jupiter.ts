@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AppError } from '../errors.js';
+import { UNKNOWN_CHANGES, UNKNOWN_VOLUMES } from './types.js';
 import type { MarketProvider, TokenMarket, TokenSearchResult, TrendingToken } from './types.js';
 
 const priceItem = z.object({
@@ -112,18 +113,27 @@ export function createJupiterProvider(options: JupiterMarketOptions): MarketProv
       const observedAt = new Date(now()).toISOString();
       const prices = await this.prices([mint]).catch((): Record<string, { priceUsd: string }> => ({}));
       const price = prices[mint];
+      // Jupiter publishes price, liquidity and daily volume only. Every other
+      // metric is explicitly absent rather than filled with a plausible value.
       const market: TokenMarket = {
         mint,
         name: item.name ?? null,
         symbol: item.symbol ?? null,
+        imageUrl: item.icon ?? null,
         priceUsd: price?.priceUsd ?? null,
         priceChange24hPct: null,
         volume24hUsd: item.daily_volume !== undefined ? String(item.daily_volume) : null,
         liquidityUsd: item.liquidity !== undefined ? String(item.liquidity) : null,
         marketCapUsd: null,
+        fdvUsd: null,
         holderCount: null,
         pairAddress: null,
         dexId: null,
+        pairCreatedAt: item.created_at ?? null,
+        pairAgeSeconds: item.created_at ? Math.max(0, Math.floor((now() - new Date(item.created_at).getTime()) / 1000)) : null,
+        changes: { ...UNKNOWN_CHANGES },
+        volumes: { ...UNKNOWN_VOLUMES, h24Usd: item.daily_volume !== undefined ? String(item.daily_volume) : null },
+        txns24h: null,
         observedAt,
         freshness: 'fresh',
         provider: 'jupiter',
@@ -134,14 +144,24 @@ export function createJupiterProvider(options: JupiterMarketOptions): MarketProv
 }
 
 function mapToken(item: z.infer<typeof tokenInfo>): TokenSearchResult {
+  const pairAgeSeconds = item.created_at ? Math.max(0, Math.floor((Date.now() - new Date(item.created_at).getTime()) / 1000)) : null;
   return {
     mint: item.id,
     name: item.name ?? null,
     symbol: item.symbol ?? null,
+    imageUrl: item.icon ?? null,
     liquidityUsd: item.liquidity !== undefined ? String(item.liquidity) : null,
     volume24hUsd: item.daily_volume !== undefined ? String(item.daily_volume) : null,
     priceUsd: null,
     priceChange24hPct: null,
+    marketCapUsd: null,
+    fdvUsd: null,
+    pairAgeSeconds,
+    changes: { ...UNKNOWN_CHANGES },
+    volumes: { ...UNKNOWN_VOLUMES, h24Usd: item.daily_volume !== undefined ? String(item.daily_volume) : null },
+    txns24h: null,
+    dexId: null,
+    observedAt: new Date().toISOString(),
     ageDays: item.created_at ? Math.max(0, Math.floor((Date.now() - new Date(item.created_at).getTime()) / 86_400_000)) : null,
     provider: 'jupiter',
   };

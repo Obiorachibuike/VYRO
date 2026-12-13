@@ -74,3 +74,25 @@ export const STATUS_LABEL: Record<string, string> = {
   FINALIZED: 'Finalized',
   FAILED: 'Failed on-chain',
 };
+
+/**
+ * Percentage change for a table cell.
+ *
+ * Returns `—` for an unknown value. A provider that did not report a change
+ * must never render as `+0.00%`, which would read as "flat" rather than
+ * "unknown" and is the kind of invented fact this app must not show.
+ */
+export function formatChange(value: string | null | undefined): string {
+  if (value === null || value === undefined) return '—';
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return '—';
+  return `${numeric > 0 ? '+' : ''}${numeric.toFixed(2)}%`;
+}
+
+/** CSS class for a signed change value, so the cell can be coloured. */
+export function changeTone(value: string | null | undefined): string {
+  if (value === null || value === undefined) return 'dim';
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return 'dim';
+  return numeric >= 0 ? 'up' : 'down';
+}

@@ -20,8 +20,12 @@ const baseMint = (overrides: Partial<MintObservation> = {}): MintObservation => 
 
 const baseMarket = (overrides: Partial<TokenMarket> = {}): TokenMarket => ({
   mint: USDC_MINT,
-  name: 'Test', symbol: 'TST', priceUsd: '1', priceChange24hPct: '2', volume24hUsd: '100000',
-  liquidityUsd: '250000', marketCapUsd: '1000000', holderCount: null, pairAddress: 'p', dexId: 'raydium',
+  name: 'Test', symbol: 'TST', imageUrl: null, priceUsd: '1', priceChange24hPct: '2', volume24hUsd: '100000',
+  liquidityUsd: '250000', marketCapUsd: '1000000', fdvUsd: null, holderCount: null, pairAddress: 'p', dexId: 'raydium',
+  pairCreatedAt: null, pairAgeSeconds: null,
+  changes: { m5Pct: null, h1Pct: null, h6Pct: null, h24Pct: '2' },
+  volumes: { m5Usd: null, h1Usd: null, h6Usd: null, h24Usd: '100000' },
+  txns24h: null,
   observedAt: new Date().toISOString(), freshness: 'fresh', provider: 'dexscreener',
   ...overrides,
 });
