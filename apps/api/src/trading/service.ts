@@ -8,6 +8,7 @@ import { applySlippage, validateSlippageBps } from '../solana/amounts.js';
 import { decodePreparedTransaction, readSignedTransaction, TransactionDecodeError } from './transaction.js';
 import type { JupiterClient, JupiterQuote } from './jupiter.js';
 import type { TransactionReader, TransactionObservation } from '../transactions/status.js';
+import type { SubmissionTransport } from './submission.js';
 
 export type SwapIntentView = {
   id: string;
@@ -47,6 +48,12 @@ export type TradingDependencies = {
   cache: Cache;
   jupiter: JupiterClient;
   config: Config;
+  /**
+   * Mainnet submission transport. When absent the service can prepare and record
+   * a signed transaction but will refuse to broadcast — it fails closed rather
+   * than pretending a submission happened.
+   */
+  transport?: SubmissionTransport;
   now?: () => Date;
 };
 
@@ -72,7 +79,7 @@ const TERMINAL = new Set(['confirmed', 'failed', 'expired', 'rejected']);
  */
 export function createTradingService(deps: TradingDependencies) {
   const now = deps.now ?? (() => new Date());
-  const { db, cache, jupiter, config } = deps;
+  const { db, cache, jupiter, config, transport } = deps;
 
   function view(row: Row): SwapIntentView {
     const quoteObservedAt = row.quoteObservedAt?.toISOString() ?? null;
@@ -242,6 +249,115 @@ export function createTradingService(deps: TradingDependencies) {
     return { signature: signed.signature, intent: view(next) };
   }
 
+  /**
+   * Broadcasts a recorded signed transaction exactly once.
+   *
+   * Ordering matters and is deliberate:
+   *  1. The intent must already hold this signature in `wallet_submitting`.
+   *  2. A preflight simulation must pass; a failing simulation never broadcasts.
+   *  3. An idempotency reservation guards the send path. If the reservation is
+   *     unavailable we reconcile instead of sending again — a possibly-landed
+   *     transaction is never re-broadcast blindly.
+   *  4. The send result is recorded as `submitted`; confirmation remains a
+   *     separate, observation-driven step.
+   */
+  async function submit(input: { id: string; wallet: string }) {
+    if (!transport) throw new AppError('TRADING_DISABLED', { details: { reason: 'submission_transport_unavailable' } });
+    const row = await loadOwned(input.id, input.wallet);
+    if (row.status === 'submitted' || row.status === 'confirmed') {
+      return { intent: view(row), submitted: false as const, simulation: { ok: true as const, unitsConsumed: null, logs: [] } };
+    }
+    if (row.status !== 'wallet_submitting') throw new AppError('INTENT_STATE_CONFLICT', { details: { status: row.status } });
+    if (!row.preparedMessage || !row.transactionFingerprint || !row.submittedSignature) {
+      throw new AppError('INTENT_STATE_CONFLICT', { details: { reason: 'missing_signed_payload' } });
+    }
+
+    const simulation = await transport.simulate(row.preparedMessage).catch((error: unknown) => ({
+      ok: false as const,
+      reason: error instanceof Error ? error.name : 'simulation_transport_failed',
+      logs: [] as string[],
+    }));
+    if (!simulation.ok) {
+      const failed = await db.update(swapIntents).set({
+        status: 'failed',
+        failureCode: 'TRANSACTION_SIMULATION_FAILED',
+        confirmationStatus: 'not_submitted',
+        updatedAt: now(),
+      }).where(and(eq(swapIntents.id, row.id), eq(swapIntents.status, 'wallet_submitting'))).returning();
+      return { intent: view(failed[0] ?? row), submitted: false as const, simulation };
+    }
+
+    const reserved = await cache.reserveForIdempotency(`broadcast:${row.submittedSignature}`, 900);
+    if (!reserved) {
+      // Someone already broadcast these bytes. Report the stored state; the client
+      // must reconcile rather than resend.
+      const observed = await transport.statusOf(row.submittedSignature).catch(() => null);
+      if (observed?.commitment) {
+        const marked = await db.update(swapIntents).set({ status: 'submitted', confirmationStatus: observed.commitment, updatedAt: now() }).where(eq(swapIntents.id, row.id)).returning();
+        return { intent: view(marked[0] ?? row), submitted: true as const, simulation };
+      }
+      throw new AppError('DUPLICATE_OPERATION', { details: { signature: row.submittedSignature, guidance: 'reconcile' } });
+    }
+
+    let signature: string;
+    try {
+      signature = await transport.send(row.preparedMessage);
+    } catch (error) {
+      // Ambiguous outcome: the send may have reached a leader. Persist the
+      // ambiguous state and require reconciliation. Never resend here.
+      await db.update(swapIntents).set({
+        status: 'submitted',
+        confirmationStatus: 'unknown',
+        failureCode: 'TRANSACTION_SUBMISSION_AMBIGUOUS',
+        updatedAt: now(),
+      }).where(and(eq(swapIntents.id, row.id), eq(swapIntents.status, 'wallet_submitting')));
+      throw new AppError('SOLANA_RPC_UNAVAILABLE', { details: { phase: 'send', signature: row.submittedSignature, reason: error instanceof Error ? error.name : 'send_failed' } });
+    }
+    if (signature !== row.submittedSignature) {
+      throw new AppError('INTENT_MESSAGE_MISMATCH', { details: { reason: 'returned_signature_differs' } });
+    }
+    const updated = await db.update(swapIntents).set({
+      status: 'submitted',
+      confirmationStatus: 'submitted',
+      submittedAt: now(),
+      updatedAt: now(),
+    }).where(and(eq(swapIntents.id, row.id), eq(swapIntents.status, 'wallet_submitting'))).returning();
+    return { intent: view(updated[0] ?? row), submitted: true as const, simulation };
+  }
+
+  /**
+   * Observation-driven confirmation. Polls the transport for the recorded
+   * signature and terminalises only on a definitive cluster report.
+   */
+  async function confirmSubmitted(input: { id: string; wallet: string; attempts?: number }) {
+    if (!transport) throw new AppError('TRADING_DISABLED', { details: { reason: 'submission_transport_unavailable' } });
+    const row = await loadOwned(input.id, input.wallet);
+    if (TERMINAL.has(row.status)) return view(row);
+    if (!row.submittedSignature) throw new AppError('INTENT_STATE_CONFLICT', { details: { reason: 'no_signature', status: row.status } });
+    // Only an intent we actually broadcast may be confirmed; an observed
+    // signature alone is not proof that VYRO sent it.
+    if (row.status !== 'submitted' && row.status !== 'wallet_submitting') {
+      throw new AppError('INTENT_STATE_CONFLICT', { details: { status: row.status } });
+    }
+    const attempts = Math.min(Math.max(input.attempts ?? 3, 1), 10);
+    let observation: Awaited<ReturnType<SubmissionTransport['statusOf']>> | null = null;
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
+      observation = await transport.statusOf(row.submittedSignature).catch(() => null);
+      if (observation?.err === true) {
+        const failed = await db.update(swapIntents).set({ status: 'failed', confirmationStatus: 'failed', failureCode: 'TRANSACTION_REJECTED_BY_NETWORK', updatedAt: now() }).where(eq(swapIntents.id, row.id)).returning();
+        return view(failed[0] ?? row);
+      }
+      if (observation?.commitment === 'confirmed' || observation?.commitment === 'finalized') {
+        const marked = await db.update(swapIntents).set({ status: 'confirmed', confirmationStatus: observation.commitment, updatedAt: now() }).where(eq(swapIntents.id, row.id)).returning();
+        return view(marked[0] ?? row);
+      }
+      if (attempt < attempts - 1) await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
+    }
+    // Nothing definitive yet: stay submitted. This is explicitly not a failure.
+    const pending = await db.update(swapIntents).set({ confirmationStatus: observation?.commitment ?? 'unknown', updatedAt: now() }).where(eq(swapIntents.id, row.id)).returning();
+    return view(pending[0] ?? row);
+  }
+
   /** Marks a confirmed submission after independent RPC observation. */
   async function confirm(input: { id: string; wallet: string; observation: TransactionObservation }) {
     const row = await loadOwned(input.id, input.wallet);
@@ -295,7 +411,7 @@ export function createTradingService(deps: TradingDependencies) {
     }).onConflictDoUpdate({ target: tokens.mint, set: { name: token.name, symbol: token.symbol, updatedAt: now() } });
   }
 
-  return { quote, prepare, recordSignedTransaction, confirm, reconcileSignatures, cancel, list, loadOwned, view, recordToken, TERMINAL };
+  return { quote, prepare, recordSignedTransaction, submit, confirmSubmitted, confirm, reconcileSignatures, cancel, list, loadOwned, view, recordToken, TERMINAL };
 }
 
 export type TradingService = ReturnType<typeof createTradingService>;

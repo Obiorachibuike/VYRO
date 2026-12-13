@@ -81,9 +81,12 @@ export function registerTradingRoutes(context: AppContext): void {
   });
 
   /**
-   * Registers the wallet-signed transaction. This endpoint never submits to the
-   * network: the browser sends the signed bytes with `sendTransaction` so the
-   * wallet's own RPC connection is used, and the API verifies what was signed.
+   * Registers the wallet-signed transaction.
+   *
+   * Registration verifies that the signed bytes derive from exactly the message
+   * VYRO prepared (fingerprint equality, fee payer, signature). It does not
+   * broadcast: the next explicit step (`/submit`) is the only place a
+   * transaction can reach the network, and it is idempotency-guarded.
    */
   app.post<{ Params: { id: string } }>('/v1/trading/intents/:id/signed', async (request) => {
     const user = requireUser(request);
@@ -94,8 +97,46 @@ export function registerTradingRoutes(context: AppContext): void {
     return {
       signature: result.signature,
       intent: result.intent,
-      next: 'Submit this exact signed transaction through sendTransaction, then call the reconcile endpoint with the intent id.',
+      next: 'POST /v1/trading/intents/:id/submit to broadcast these exact bytes once, then confirm.',
     };
+  });
+
+  /**
+   * Broadcasts the recorded, signed transaction.
+   *
+   * The server re-simulates before sending. A failing simulation terminalises the
+   * intent without broadcasting. All send paths are idempotency-guarded; an
+   * ambiguous send is recorded and must be reconciled — never retried blindly.
+   */
+  app.post<{ Params: { id: string } }>('/v1/trading/intents/:id/submit', async (request) => {
+    const user = requireUser(request);
+    await assertTradingOpen();
+    const result = await trading.submit({ id: request.params.id, wallet: user.wallet });
+    await audit.record({
+      actor: { type: 'user', id: user.userId },
+      action: 'trading.submit',
+      target: request.params.id,
+      outcome: 'success',
+      metadata: { intentId: result.intent.id, submitted: result.submitted, signature: result.intent.submittedSignature },
+    });
+    return { cluster: 'mainnet-beta', ...result };
+  });
+
+  /**
+   * Observation-driven confirmation. This is the only path that may move an
+   * intent to `confirmed`, and it requires a definitive cluster report.
+   */
+  app.post<{ Params: { id: string } }>('/v1/trading/intents/:id/confirm', async (request) => {
+    const user = requireUser(request);
+    const intent = await trading.confirmSubmitted({ id: request.params.id, wallet: user.wallet });
+    await audit.record({
+      actor: { type: 'user', id: user.userId },
+      action: 'trading.confirm',
+      target: request.params.id,
+      outcome: intent.status === 'confirmed' ? 'success' : 'failure',
+      metadata: { intentId: intent.id, status: intent.status },
+    });
+    return { cluster: 'mainnet-beta', intent };
   });
 
   app.post<{ Params: { id: string } }>('/v1/trading/intents/:id/reconcile', async (request) => {

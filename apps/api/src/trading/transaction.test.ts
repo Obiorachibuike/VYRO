@@ -16,14 +16,14 @@ function buildUnsigned(options: { signers?: string[] } = {}) {
       accounts: [feePayer, address('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v')].map((key, index) => ({ address: key, role: index === 0 ? 3 as const : 1 as const })),
     },
     setTransactionMessageLifetimeUsingBlockhash(
-      { blockhash: BLOCKHASH, lastValidBlockHeight: 300n },
+      { blockhash: BLOCKHASH as never, lastValidBlockHeight: 300n },
       setTransactionMessageFeePayer(feePayer, createTransactionMessage({ version: 0 })),
     ),
   );
   const compiled = compileTransaction(message);
   const signers = options.signers ?? [String(feePayer)];
   const signatures = Object.fromEntries(signers.map(key => [key, new Uint8Array(64)]));
-  return { base64: getBase64EncodedWireTransaction({ ...compiled, signatures }), compiled, message };
+  return { base64: getBase64EncodedWireTransaction({ ...compiled, signatures } as never), compiled, message };
 }
 
 describe('prepared transaction inspection', () => {
@@ -49,10 +49,10 @@ describe('prepared transaction inspection', () => {
 
     const different = appendTransactionMessageInstruction(
       { programAddress: address('ComputeBudget111111111111111111111111111111'), data: new Uint8Array([9]) },
-      setTransactionMessageLifetimeUsingBlockhash({ blockhash: BLOCKHASH, lastValidBlockHeight: 300n }, setTransactionMessageFeePayer(feePayer, createTransactionMessage({ version: 0 }))),
+      setTransactionMessageLifetimeUsingBlockhash({ blockhash: BLOCKHASH as never, lastValidBlockHeight: 300n }, setTransactionMessageFeePayer(feePayer, createTransactionMessage({ version: 0 }))),
     );
     const compiled = compileTransaction(different);
-    const wire = getBase64EncodedWireTransaction({ ...compiled, signatures: { [String(feePayer)]: new Uint8Array(64) } });
+    const wire = getBase64EncodedWireTransaction({ ...compiled, signatures: { [String(feePayer)]: new Uint8Array(64) } } as never);
     expect(decodePreparedTransaction(wire).fingerprint).not.toBe(first.fingerprint);
   });
 
@@ -76,7 +76,7 @@ describe('prepared transaction inspection', () => {
   it('returns the base58 fee-payer signature and message fingerprint for signed bytes', () => {
     const { base64, compiled } = buildUnsigned();
     const signatureBytes = new Uint8Array(64).fill(11);
-    const signed = getBase64EncodedWireTransaction({ ...compiled, signatures: { [String(feePayer)]: signatureBytes } });
+    const signed = getBase64EncodedWireTransaction({ ...compiled, signatures: { [String(feePayer)]: signatureBytes } } as never);
     const result = readSignedTransaction(signed);
     expect(result.feePayer).toBe(String(feePayer));
     expect(result.signature.length).toBeGreaterThanOrEqual(64);

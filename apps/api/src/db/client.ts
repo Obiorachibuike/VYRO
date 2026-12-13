@@ -70,6 +70,11 @@ export function createDatabase(databaseUrl: string | undefined): DatabaseHandle 
   return handle;
 }
 
+/** Number of migration files in source control, used by the explicit migrate command. */
+export async function countMigrationFiles(): Promise<number> {
+  return migrationCount();
+}
+
 async function migrationCount(): Promise<number> {
   const { readdir } = await import('node:fs/promises');
   const entries = await readdir(MIGRATIONS_DIR).catch(() => [] as string[]);

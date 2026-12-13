@@ -26,7 +26,7 @@ describe('transaction reconciliation lookup', () => {
   });
   it('rejects invalid signature before querying and avoids secret leakage', async () => {
     const reader = vi.fn().mockRejectedValue(new Error('secret'));
-    const app = await createApp({}, undefined, undefined, reader);
+    const app = await createApp({}, { transactionReader: reader });
     const invalid = await app.inject({ url: '/v1/transactions/not-valid' });
     expect(invalid.statusCode).toBe(400); expect(reader).not.toHaveBeenCalled();
     const error = await app.inject({ url: `/v1/transactions/${sig}` });

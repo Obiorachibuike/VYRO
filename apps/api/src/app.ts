@@ -21,6 +21,7 @@ import { createAuditSink, createNoopAudit } from './audit/events.js';
 import { createMarketRegistry } from './market/registry.js';
 import { createPortfolioService } from './portfolio/service.js';
 import { createTradingService } from './trading/service.js';
+import { createSubmissionTransport, type SubmissionTransport } from './trading/submission.js';
 import { createJupiterClient } from './trading/jupiter.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerWalletRoutes } from './routes/wallets.js';
@@ -42,6 +43,7 @@ export type AppDependencies = {
   /** Injected in tests. Real deployments use fetch. */
   fetchImpl?: typeof fetch;
   rpcCheck?: () => Promise<void>;
+  submissionTransport?: SubmissionTransport;
   now?: () => Date;
 };
 
@@ -94,7 +96,8 @@ export async function buildApp(env: NodeJS.ProcessEnv = process.env, deps: AppDe
     now: deps.now,
   });
   const jupiter = createJupiterClient({ baseUrl: config.JUPITER_API_URL, apiKey: config.JUPITER_API_KEY, timeoutMs: config.MARKET_DATA_TIMEOUT_MS, fetchImpl: deps.fetchImpl });
-  const trading = createTradingService({ db: database.db, cache, jupiter, config, now: deps.now });
+  const submissionTransport = deps.submissionTransport ?? createSubmissionTransport(config.SOLANA_RPC_URL);
+  const trading = createTradingService({ db: database.db, cache, jupiter, config, transport: submissionTransport, now: deps.now });
 
   const capabilityList: Capability[] = ['trading', 'limitOrders', 'sniper', 'copyTrading', 'tokenLaunch', 'amm', 'staking'];
   const health = createHealthService(config, database, redis, {

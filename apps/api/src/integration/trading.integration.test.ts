@@ -41,7 +41,7 @@ function compiledSwap(feePayer: string, data?: number[]) {
   const message = appendTransactionMessageInstruction(
     { programAddress: address('ComputeBudget111111111111111111111111111111'), data: new Uint8Array(payload) },
     setTransactionMessageLifetimeUsingBlockhash(
-      { blockhash: BLOCKHASH, lastValidBlockHeight: 500n },
+      { blockhash: BLOCKHASH as never, lastValidBlockHeight: 500n },
       setTransactionMessageFeePayer(address(feePayer), createTransactionMessage({ version: 0 })),
     ),
   );
@@ -51,7 +51,7 @@ function compiledSwap(feePayer: string, data?: number[]) {
 /** Unsigned wire form as a provider would return it: zero-filled signature slot. */
 function swapTransactionBase64(feePayer: string) {
   const compiled = compiledSwap(feePayer);
-  return getBase64EncodedWireTransaction({ ...compiled, signatures: { [feePayer]: new Uint8Array(64) } });
+  return getBase64EncodedWireTransaction({ ...compiled, signatures: { [feePayer]: new Uint8Array(64) } } as never);
 }
 
 /**
@@ -71,7 +71,7 @@ function signPrepared(unsignedBase64: string, feePayer: string) {
 
 function differentMessageSigned(feePayer: string) {
   const compiled = compiledSwap(feePayer, [9, 9, 9, 9]);
-  return getBase64EncodedWireTransaction({ ...compiled, signatures: { [feePayer]: new Uint8Array(64).fill(7) } });
+  return getBase64EncodedWireTransaction({ ...compiled, signatures: { [feePayer]: new Uint8Array(64).fill(7) } } as never);
 }
 
 function jwtFor(secret: string, userId: string, sessionId: string, wallet: string) {
