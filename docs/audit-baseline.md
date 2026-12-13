@@ -41,3 +41,27 @@ The current code is honest about being non-functional, which is good. The main r
 3. Market intelligence: provider abstraction, discovery/search, market snapshots, risk engine.
 4. Trading: Jupiter quotes, transaction preparation, review, simulation, wallet-authorised submission, confirmation/reconciliation, history — all behind a closed gate.
 5. Advanced capabilities: schema and gated surfaces only, with no execution until individual release gates open.
+
+## Post-merge record (PR #7)
+
+Merged into `main` as `0ed06d8` (2026-12-13). CI on the merge commit: success.
+
+State after merge:
+
+- **Implemented and tested:** Mainnet genesis verification, PostgreSQL persistence
+  (22 tables, migrations, exact numeric amounts), wallet-signature auth, portfolio
+  with SPL + Token-2022, market provider abstraction, risk engine, and the full swap
+  intent lifecycle including server-side simulation, idempotency-guarded submission
+  and observation-driven confirmation.
+- **Implemented, not approved:** trading. `securityReviewed`, `monitoringAvailable`
+  and `productionApproved` remain false, so every trading capability is closed.
+- **Not implemented:** limit orders, sniper, copy trading, launchpad, AMM, staking,
+  automated workers.
+- **Not deployed or verified live:** no outbound Mainnet access was possible from the
+  build environment, so nothing here demonstrates a live Mainnet transaction.
+
+Security issue found and fixed during this work: Node 22's WebCrypto intermittently
+accepts an all-zero Ed25519 signature against the all-zero public key (the base58
+`111…1` address), which would have allowed an unauthenticated session for that
+address. `verifyWalletSignature` now rejects degenerate keys and signatures before
+the cryptographic call, with a regression test over 60 distinct messages.
