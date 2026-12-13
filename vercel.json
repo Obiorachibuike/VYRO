@@ -6,7 +6,7 @@
     "api/index.ts": {
       "memory": 1024,
       "maxDuration": 30,
-      "includeFiles": ["apps/api/drizzle/**"]
+      "includeFiles": "apps/api/drizzle/**"
     }
   }
 }
