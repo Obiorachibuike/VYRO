@@ -246,3 +246,21 @@ footer.site-footer { border-top: 1px solid var(--border); padding: 20px 24px; fo
 @keyframes spin { to { transform: rotate(360deg); } }
 .link { color: var(--text); }
 .link:hover { color: var(--green); }
+
+/* ---------------------------------------------------------------- live data */
+.live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-muted); flex: none; }
+.live-dot[data-state='live'] { background: var(--green); box-shadow: 0 0 8px rgba(57, 255, 20, 0.75); animation: livePulse 2s ease-in-out infinite; }
+.live-dot[data-state='stale'] { background: var(--amber); box-shadow: 0 0 8px rgba(255, 176, 32, 0.6); }
+.live-dot[data-state='offline'] { background: var(--red); box-shadow: 0 0 8px rgba(255, 92, 102, 0.6); }
+.live-dot[data-state='connecting'] { background: var(--text-muted); animation: livePulse 1.2s ease-in-out infinite; }
+@keyframes livePulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+/* Freshness rail on market tables: a thin bar whose width reflects data age. */
+.freshness-bar { height: 2px; border-radius: 2px; background: var(--green); opacity: 0.7; min-width: 4px; }
+.freshness-bar[data-state='stale'] { background: var(--amber); }
+.freshness-bar[data-state='offline'] { background: var(--red); }
+
+@media (prefers-reduced-motion: reduce) {
+  .live-dot { animation: none !important; }
+  .skeleton { animation: none !important; }
+}

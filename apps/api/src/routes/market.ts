@@ -5,6 +5,7 @@ import { assessToken } from '../risk/engine.js';
 import { validateAddress } from '../wallet/balance.js';
 import { createHolderReader } from '../wallet/holders.js';
 import type { MintObservation } from '../wallet/mint.js';
+import { DISCOVERY_SORTS, type DiscoverySort } from '../market/types.js';
 
 const mintParam = z.object({ mint: z.string().min(32).max(44) });
 const searchQuery = z.object({ q: z.string().min(2).max(60), limit: z.coerce.number().int().min(1).max(30).optional() });
@@ -18,6 +19,22 @@ const searchQuery = z.object({ q: z.string().min(2).max(60), limit: z.coerce.num
 export function registerMarketRoutes(context: AppContext): void {
   const { app, market, mint, config, redis } = context;
   const holders = createHolderReader(config.SOLANA_RPC_URL);
+
+  /**
+   * Discovery: one endpoint for every ordering the UI offers.
+   *
+   * Trending and latest keep their historical response shape for existing
+   * callers; the new shape adds exact pair age, multi-horizon changes, volumes
+   * and trade counts so the UI can render real columns instead of estimating.
+   */
+  app.get('/v1/markets/discover', async (request) => {
+    const query = z.object({
+      sort: z.enum(DISCOVERY_SORTS).default('trending'),
+      limit: z.coerce.number().int().min(1).max(30).default(20),
+    }).parse(request.query ?? {});
+    const page = await market.discovery(query.sort as DiscoverySort, query.limit);
+    return { cluster: 'mainnet-beta', ...page, retrievedAt: new Date().toISOString() };
+  });
 
   app.get('/v1/markets/trending', async (request) => {
     const query = z.object({ limit: z.coerce.number().int().min(1).max(30).optional() }).parse(request.query ?? {});
