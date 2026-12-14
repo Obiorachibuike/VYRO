@@ -5,6 +5,8 @@ import {
   signPreparedTransaction, signAndSendPreparedTransaction, watchAccountChanges,
   type ConnectedWallet,
 } from '../lib/wallet';
+import { registerMobileWallets } from '../lib/wallet-mobile';
+import { detectMobile, isAndroid, mobileWalletLinks } from '../lib/wallet-browse';
 import { api, ApiRequestError, type Session } from '../lib/api';
 
 type AuthState =
@@ -58,6 +60,14 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     const update = () => setWallets(listMainnetWallets());
     update();
     return onWalletsChanged(update);
+  }, []);
+
+  // On Android the wallet is a native app, so an adapter has to publish it into
+  // the registry before anything can be listed. Registration is idempotent and
+  // resolves false anywhere it cannot apply (desktop, iOS, blocked import); the
+  // registry listener above then reports whatever it added.
+  useEffect(() => {
+    void registerMobileWallets();
   }, []);
 
   // Resume a server session on load (the cookie is httpOnly; only the API can confirm it).
@@ -187,4 +197,29 @@ export function useWallet(): WalletContextValue {
   const context = useContext(WalletContext);
   if (!context) throw new Error('useWallet must be used inside WalletProvider');
   return context;
+}
+
+type Device = { mobile: boolean; android: boolean; location: { href: string; origin: string } | null };
+
+/**
+ * Device facts for the wallet modal.
+ *
+ * Resolved after mount rather than during render: the server has no user agent
+ * or pointer, so reading either while rendering would hydrate a different tree
+ * than the one that was sent. `location` stays null on the server for the same
+ * reason, and `mobileWalletLinks` is given the values only once they exist.
+ */
+export function useWalletDevice(): Device {
+  const [device, setDevice] = useState<Device>({ mobile: false, android: false, location: null });
+
+  useEffect(() => {
+    const coarsePointer = window.matchMedia('(pointer: coarse)').matches;
+    setDevice({
+      mobile: detectMobile(navigator.userAgent, coarsePointer),
+      android: isAndroid(navigator.userAgent),
+      location: { href: window.location.href, origin: window.location.origin },
+    });
+  }, []);
+
+  return device;
 }

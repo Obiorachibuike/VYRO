@@ -3,12 +3,13 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import {
-  BarChart3, Compass, Copy, Crosshair, Gauge, LayoutDashboard, ListOrdered, Lock,
+  BarChart3, Compass, Copy, Crosshair, ExternalLink, Gauge, LayoutDashboard, ListOrdered, Lock,
   Settings, Star, Wallet, Waves, Zap,
 } from 'lucide-react';
 import { api, type Capabilities } from '../lib/api';
 import { shortenAddress } from '../lib/format';
-import { useWallet } from './wallet-provider';
+import { useWallet, useWalletDevice } from './wallet-provider';
+import { mobileWalletLinks } from '../lib/wallet-browse';
 import { Modal, useToast } from './ui';
 
 type NavItem = { href: string; label: string; icon: typeof Compass; capability?: string; section: 'core' | 'trading' | 'ecosystem' };
@@ -132,6 +133,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
 function WalletModal({ onClose }: { onClose: () => void }) {
   const wallet = useWallet();
+  const device = useWalletDevice();
   const ready = wallet.wallets.length > 0;
   return (
     <Modal title="Wallet" onClose={onClose} labelledBy="wallet-modal-title">
@@ -154,11 +156,40 @@ function WalletModal({ onClose }: { onClose: () => void }) {
               <Lock size={15} style={{ flex: 'none' }} />
               <div>
                 <div className="alert-title">No compatible wallet detected</div>
-                <div>Install a Wallet Standard wallet that supports solana:mainnet and reload this page.</div>
+                <div>
+                  {device.mobile
+                    ? 'Wallets on a phone are apps, not browser extensions, so this browser cannot see one. Open the page inside a wallet instead.'
+                    : 'No Wallet Standard wallet is registered in this browser.'}
+                </div>
               </div>
             </div>
           )}
-          {!ready && <p className="tiny dim">Wallets are detected through the Wallet Standard registry in this browser only.</p>}
+          {!ready && device.mobile && device.location && (
+            <div className="stack" style={{ gap: 8 }}>
+              <div className="kicker">Open this page in a wallet</div>
+              {mobileWalletLinks(device.location, device.mobile).filter(link => link.href).map(link => (
+                <a key={link.id} className="wallet-option" href={link.href!}>
+                  <span className="wallet-icon"><Wallet size={16} /></span>
+                  <span>
+                    <strong style={{ display: 'block', fontSize: 13 }}>Open in {link.name}</strong>
+                    <span className="tiny dim">{link.hint}</span>
+                  </span>
+                  <ExternalLink size={13} style={{ marginLeft: 'auto', opacity: 0.6 }} />
+                </a>
+              ))}
+              <p className="tiny dim" style={{ margin: 0 }}>
+                {device.android
+                  ? 'Mobile Wallet Adapter is also active on this device; Android wallets that support it appear in the list above once detected.'
+                  : 'If the wallet is not installed, the same link opens its download page. Reopen this page from the wallet’s own browser afterwards.'}
+              </p>
+            </div>
+          )}
+          {!ready && !device.mobile && (
+            <p className="tiny dim">
+              Install a Wallet Standard wallet that supports solana:mainnet, then reload this page. Wallets are
+              detected through the Wallet Standard registry in this browser only.
+            </p>
+          )}
         </>
       ) : (
         <>
